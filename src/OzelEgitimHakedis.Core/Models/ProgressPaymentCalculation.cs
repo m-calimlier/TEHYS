@@ -21,7 +21,7 @@ public sealed record ProgressPaymentCalculation(
     decimal GuideVat = 0m,
     decimal TransportWithholding = 0m,
     decimal GuideWithholding = 0m,
-    ProgressPaymentCalculationConstants? AppliedConstants = null)
+    ProgressPaymentCalculationConstants? AppliedConstants = null, decimal StampTaxAdjustment = 0m)
 {
     public decimal CombinedServiceAmount =>
         ServiceAmount + GuideServiceAmount;

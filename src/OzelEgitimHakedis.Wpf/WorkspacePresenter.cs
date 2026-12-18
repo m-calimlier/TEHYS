@@ -1,4 +1,4 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using OzelEgitimHakedis.Core.Models;
 using OzelEgitimHakedis.Core.Services;
 using OzelEgitimHakedis.Wpf.Modules;
@@ -412,6 +412,7 @@ internal sealed class WorkspacePresenter
     internal void HybridGrid_CellEditEnding(object sender,DataGridCellEditEndingEventArgs e) => _payment.HybridGrid_CellEditEnding(sender, e);
     internal void HybridGrid_Loaded(object sender, System.Windows.RoutedEventArgs e) => _payment.HybridGrid_Loaded(sender, e);
     internal void HybridGrid_LoadingRow(object sender,DataGridRowEventArgs e) => _payment.HybridGrid_LoadingRow(sender, e);
+    internal void DeductionAdjustments_Click(object sender, RoutedEventArgs e) => _payment.DeductionAdjustments_Click();
     internal void HybridPeriodChange_Click(object sender, RoutedEventArgs e) => _payment.HybridPeriodChange_Click(sender, e);
     internal void LoadArchiveButton_Click(object sender, RoutedEventArgs e) => _archives.LoadArchiveButton_Click(sender, e);
     internal void LoadSignatoriesButton_Click(object sender, RoutedEventArgs e) => _settings.LoadSignatoriesButton_Click(sender, e);

@@ -1,4 +1,4 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using OzelEgitimHakedis.Core.Models;
 using OzelEgitimHakedis.Core.Services;
 using OzelEgitimHakedis.Wpf.Modules;
@@ -327,6 +327,7 @@ internal sealed class RoutesController
         }
 
         RouteNumberTextBox.Text = route.RouteNumber;
+        FillIncrease(route.Increase);
         RouteNumberTextBox.IsReadOnly = false;
         RouteNameTextBox.Text = route.Name;
         RouteDailyPriceTextBox.Text = FormatCalculationInput(route.DailyPrice);
@@ -376,11 +377,6 @@ internal sealed class RoutesController
             errors.Add("Kayıtlı hat farklı taşıma programına taşınamaz; diğer program için yeni hat açın");
             MarkInvalid(RouteTenderListBox);
         }
-        if (string.IsNullOrWhiteSpace(routeNumber))
-        {
-            errors.Add("Hat No");
-            MarkInvalid(RouteNumberTextBox);
-        }
         if (string.IsNullOrWhiteSpace(routeName))
         {
             errors.Add("Hat Adı");
@@ -417,6 +413,25 @@ internal sealed class RoutesController
             return;
         }
 
+        if (routeNumber.Length == 0)
+        {
+            var usedNumbers = _routes.Where(route => route.ProgramType == contract!.ProgramType &&
+                string.Equals(route.TenderNumber, contract.TenderNumber, StringComparison.OrdinalIgnoreCase))
+                .Select(route => route.RouteNumber).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var next = 1;
+            do
+            {
+                routeNumber = next.ToString("D2", CultureInfo.InvariantCulture);
+                next++;
+            } while (usedNumbers.Contains(routeNumber) || usedNumbers.Contains((next - 1).ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (!TryReadIncrease(contract!, routeDailyPrice, out var increase))
+        {
+            ShowRouteValidation("İş artışı için olur tarihi ve sayısı, daha yüksek günlük bedel, pozitif yıllık artış ve sözleşme içindeki yürürlük tarihini girin.");
+            return;
+        }
+
         var proposed = new RouteDraft(
             routeNumber,
             routeName,
@@ -429,7 +444,7 @@ internal sealed class RoutesController
             contract.ContractNumber,
             contract.ProgramType,
             routeContractAmount,
-            DateOnly.FromDateTime(RouteContractDatePicker.SelectedDate!.Value));
+            DateOnly.FromDateTime(RouteContractDatePicker.SelectedDate!.Value)) { Increase = increase };
 
         var duplicate = _routes.FirstOrDefault(x =>
             x.ProgramType == proposed.ProgramType &&
@@ -443,8 +458,8 @@ internal sealed class RoutesController
             !ReferenceEquals(x, _editingRoute));
         if (duplicate is not null)
         {
-            MarkInvalid(RouteNumberTextBox);
-            ShowRouteValidation($"Bu hat zaten kayıtlı: İKN {proposed.TenderNumber} / Hat {proposed.RouteNumber}. Listeden DÜZENLE düğmesini kullanın.");
+            MarkInvalid(RouteNameTextBox);
+            ShowRouteValidation($"Bu hat zaten kayıtlı: {proposed.Name}. Listeden DÜZENLE düğmesini kullanın.");
             return;
         }
 
@@ -546,7 +561,7 @@ internal sealed class RoutesController
         if (_historyCorrectionSection == HistoryCorrectionSection.Route)
             RefreshViewsAfterHistoryCorrection();
         ClearRouteButton_Click(sender, e);
-        RouteStatusTextBlock.Text = $"Hat kaydedildi: {routeNumber} — {routeName}.";
+        RouteStatusTextBlock.Text = $"Hat kaydedildi: {routeName}.";
     }
 
 
@@ -706,6 +721,7 @@ internal sealed class RoutesController
         }
 
         RouteNumberTextBox.Text = route.RouteNumber;
+        FillIncrease(route.Increase);
         RouteNameTextBox.Text = route.Name;
         RouteDailyPriceTextBox.Text = FormatCalculationInput(route.DailyPrice);
         RouteContractAmountTextBox.Text = FormatCalculationInput(route.ContractAmount ?? 0m);
@@ -805,6 +821,7 @@ internal sealed class RoutesController
     internal void ClearRouteEditorFields()
     {
         RouteNumberTextBox.Clear(); RouteNameTextBox.Clear(); RouteDailyPriceTextBox.Clear();
+        FillIncrease(null);
         RouteContractAmountTextBox.Clear(); RouteGuideDailyPriceTextBox.Clear();
         RouteContractDatePicker.Text = string.Empty; RouteContractDatePicker.SelectedDate = null;
         ResetRouteDateValidation();
@@ -876,4 +893,34 @@ internal void ResetRoutePresentation()
     internal void ClearArchivedRouteInputs() { _editingRoute=null;RouteNumberTextBox.Clear();RouteNameTextBox.Clear();RouteGuideDailyPriceTextBox.Clear();ClearRouteValidationVisuals();
 RouteStatusTextBlock.Text="Arşiv hattı güncellendi; giriş alanları temizlendi."; }
     internal IEnumerable<string?> ReadOpenDefinitionFields()=>new[]{RouteNumberTextBox.Text,RouteNameTextBox.Text};
+
+    private void FillIncrease(RouteIncrease? increase)
+    {
+        _view.RouteIncreaseCheckBox.IsChecked = increase is not null;
+        _view.IncreaseApprovalDatePicker.SelectedDate = increase?.ApprovalDate.ToDateTime(TimeOnly.MinValue);
+        _view.IncreaseApprovalNumberTextBox.Text = increase?.ApprovalNumber ?? string.Empty;
+        _view.IncreaseDailyPriceTextBox.Text = increase is null ? "" : TurkishMoneyInput.Format(increase.DailyPrice);
+        _view.IncreaseAnnualTextBox.Text = increase is null ? "" : TurkishMoneyInput.Format(increase.AnnualIncrease);
+        _view.IncreaseEffectiveDatePicker.SelectedDate = increase?.EffectiveDate.ToDateTime(TimeOnly.MinValue);
+    }
+
+    private bool TryReadIncrease(ContractDraftData contract, decimal originalDailyPrice, out RouteIncrease? increase)
+    {
+        increase = null;
+        if (_view.RouteIncreaseCheckBox.IsChecked != true) return true;
+
+        var number = _view.IncreaseApprovalNumberTextBox.Text.Trim();
+        if (_view.IncreaseApprovalDatePicker.SelectedDate is not { } approval ||
+            _view.IncreaseEffectiveDatePicker.SelectedDate is not { } effective ||
+            number.Length == 0 ||
+            !TurkishMoneyInput.TryParseCalculationAmount(_view.IncreaseDailyPriceTextBox.Text, out var price) ||
+            price <= originalDailyPrice ||
+            !TurkishMoneyInput.TryParseCents(_view.IncreaseAnnualTextBox.Text, out var annual) || annual <= 0m)
+            return false;
+
+        var effectiveDate = DateOnly.FromDateTime(effective);
+        if (effectiveDate < contract.StartDate || effectiveDate > contract.EffectiveEndDate) return false;
+        increase = new RouteIncrease(DateOnly.FromDateTime(approval), number, price, annual, effectiveDate);
+        return true;
+    }
 }

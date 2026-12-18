@@ -148,14 +148,24 @@ public sealed class ProgressPaymentCalculator
             : (input.PriceDifference * constants.AdditionalGuaranteeRate)
               + (input.GuidePriceDifference * constants.AdditionalGuaranteeRate);
 
+        var adjustments = input.DeductionAdjustments;
+        var withholdingAdjustment = adjustments?.Withholding ?? 0m;
+        var stampTaxAdjustment = adjustments?.StampTax ?? 0m;
+        withholding += withholdingAdjustment;
+        stampTax += stampTaxAdjustment;
+        additionalGuarantee += adjustments?.AdditionalGuarantee ?? 0m;
+        var taxDebt = input.TaxDebt + (adjustments?.TaxDebt ?? 0m);
+        var inspectionPenalty = input.InspectionPenalty + (adjustments?.InspectionPenalty ?? 0m);
+        var socialSecurityDebt = input.SocialSecurityDebt + (adjustments?.SocialSecurityDebt ?? 0m);
+        var support = input.MinimumWageSupport + (adjustments?.MinimumWageSupport ?? 0m);
+
         // Excel AE = M+V+Y+Z+AA+AB+AC+AD.
         var totalDeductions =
-            transportWithholding
-            + guideWithholding
-            + input.TaxDebt
-            + input.InspectionPenalty
-            + input.SocialSecurityDebt
-            + input.MinimumWageSupport
+            withholding
+            + taxDebt
+            + inspectionPenalty
+            + socialSecurityDebt
+            + support
             + additionalGuarantee
             + stampTax;
 
@@ -171,10 +181,10 @@ public sealed class ProgressPaymentCalculator
         var deductions = new DeductionBreakdown(
             withholding,
             stampTax,
-            input.TaxDebt,
-            input.InspectionPenalty,
-            input.SocialSecurityDebt,
-            input.MinimumWageSupport,
+            taxDebt,
+            inspectionPenalty,
+            socialSecurityDebt,
+            support,
             additionalGuarantee);
 
         return new ProgressPaymentCalculation(
@@ -183,7 +193,7 @@ public sealed class ProgressPaymentCalculator
             totalAmount,
             vat,
             withholding,
-            invoiceAmountAfterWithholding,
+            invoiceAmountAfterWithholding + withholdingAdjustment,
             stampTax,
             grossAmount,
             totalDeductions,
@@ -198,6 +208,6 @@ public sealed class ProgressPaymentCalculator
             guideVat,
             transportWithholding,
             guideWithholding,
-            AppliedConstants: constants);
+            AppliedConstants: constants, StampTaxAdjustment: stampTaxAdjustment);
     }
 }

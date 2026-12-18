@@ -41,6 +41,7 @@ public partial class MainWindow
     private void HybridGrid_Loaded(object sender, System.Windows.RoutedEventArgs e) => Workspace.HybridGrid_Loaded(sender, e);
     private void HybridGrid_CellEditEnding(object sender,DataGridCellEditEndingEventArgs e) => Workspace.HybridGrid_CellEditEnding(sender, e);
     private void HybridExportExcelButton_Click(object sender, RoutedEventArgs e) => Workspace.HybridExportExcelButton_Click(sender, e);
+    private void DeductionAdjustments_Click(object sender, RoutedEventArgs e) => Workspace.DeductionAdjustments_Click(sender, e);
     private void HybridPeriodChange_Click(object sender, RoutedEventArgs e) => Workspace.HybridPeriodChange_Click(sender, e);
     private void HybridGrid_BeginningEdit(object sender, DataGridBeginningEditEventArgs e) => Workspace.HybridGrid_BeginningEdit(sender, e);
     private void UpdateHybridRoutesButton_Click(object sender, RoutedEventArgs e) => Workspace.UpdateHybridRoutesButton_Click(sender, e);

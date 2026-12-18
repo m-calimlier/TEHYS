@@ -995,7 +995,7 @@ public sealed partial class OfficialDocumentOutputTests
             Assert.Contains("25.08.2026", serviceReportText, StringComparison.Ordinal);
             Assert.DoesNotContain("TEST-SOZ", serviceReportText, StringComparison.Ordinal);
             Assert.DoesNotContain("İKN: TEST-IHALE", serviceReportText, StringComparison.Ordinal);
-            Assert.Contains("180 İş Günü", serviceReportText, StringComparison.Ordinal);
+            Assert.Contains("180 Gün", serviceReportText, StringComparison.Ordinal);
             Assert.Contains("Tescile Dahil Değil", serviceReportText, StringComparison.Ordinal);
             Assert.Contains("Avans verilmeyecektir.", serviceReportText, StringComparison.Ordinal);
             Assert.Contains("Yoktur.", serviceReportText, StringComparison.Ordinal);
@@ -1060,7 +1060,7 @@ public sealed partial class OfficialDocumentOutputTests
                 basicOutputs.Where(output => output.Kind == OehsOfficialDocumentKind.HizmetIsleriHakedisRaporu));
             var basicServiceReportText = GetPageText(
                 Assert.IsType<FixedPage>(basicServiceReport.Document.Pages[0].Child));
-            Assert.Contains("01.09.2026-30.06.2027 Tarihleri Arasıdır.", basicServiceReportText, StringComparison.Ordinal);
+            Assert.Contains("180 Gün", basicServiceReportText, StringComparison.Ordinal);
             Assert.DoesNotContain("180 İş Günü", basicServiceReportText, StringComparison.Ordinal);
             Assert.Contains("Sözleşme Tarihi ve No.su", basicServiceReportText, StringComparison.Ordinal);
             Assert.Contains("M.Y.H.B.Y. Örnek No: 4", basicServiceReportText, StringComparison.Ordinal);

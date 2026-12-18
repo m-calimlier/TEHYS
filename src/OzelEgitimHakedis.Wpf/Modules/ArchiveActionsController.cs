@@ -203,7 +203,7 @@ internal sealed class ArchiveActionsController
                     x.TransportWorkDays,
                     x.TenderNumber,
                     x.ContractorTaxOrIdentityNumber,
-                    x.ContractNumber, x.ProgramType, x.ContractAmount, x.ContractDate)).ToArray(),
+                    x.ContractNumber, x.ProgramType, x.ContractAmount, x.ContractDate, x.Increase)).ToArray(),
                 _contractors.Select(x => new Contractor(
                     x.Name,
                     OehsIdentityService.NormalizeIdentity(x.TaxOrIdentityNumber),
@@ -252,7 +252,7 @@ internal sealed class ArchiveActionsController
                     route.ContractNumber,
                     route.ProgramType,
                     route.ContractAmount ?? FindContract(route.TenderNumber, route.ContractNumber, route.ProgramType)?.ContractAmount,
-                    route.ContractDate ?? FindContract(route.TenderNumber, route.ContractNumber, route.ProgramType)?.ContractDate));
+                    route.ContractDate ?? FindContract(route.TenderNumber, route.ContractNumber, route.ProgramType)?.ContractDate) { Increase = route.Increase });
             }
 
             _progressHistory.Clear();
@@ -358,7 +358,7 @@ internal sealed class ArchiveActionsController
 
         var routeData = new RouteData(
             route.RouteNumber, route.Name, route.DailyPrice, route.GuideDailyPrice, route.TransportWorkDays, route.TenderNumber,
-            route.ContractorTaxOrIdentityNumber, route.ContractNumber, route.ProgramType, route.ContractAmount, route.ContractDate);
+            route.ContractorTaxOrIdentityNumber, route.ContractNumber, route.ProgramType, route.ContractAmount, route.ContractDate, route.Increase);
 
         var prior = _progressHistory
             .Where(x => x.Input.ProgramType == item.Input.ProgramType)

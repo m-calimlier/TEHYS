@@ -24,9 +24,10 @@ public sealed partial class OfficialDocumentOutputTests
             var acceptance=document.Pages[2].Child;
             var cells=acceptance.Children.OfType<Border>().Select(b=>b.Child).OfType<TextBlock>().ToArray();
             Assert.Contains(cells,b=>b.Text=="25.06.2027 Cuma");
-            Assert.Contains(cells,b=>b.Text=="Süre uzatımı verilmemiş olup, 25.06.2027 tarihinde bitmiştir");
+            Assert.Contains(cells,b=>b.Text=="Yoktur");
             var nonJune=OehsOfficialDocumentFactory.BuildCombined(context with {PeriodDate=new DateOnly(2027,5,1)}).Pages[2].Child;
-            Assert.DoesNotContain(nonJune.Children.OfType<Border>().Select(b=>b.Child).OfType<TextBlock>(),b=>b.Text.Contains("Süre uzatımı verilmemiş",StringComparison.Ordinal));
+            Assert.Contains(nonJune.Children.OfType<Border>().Select(b=>b.Child).OfType<TextBlock>(),b=>b.Text=="Yoktur");
+            Assert.Contains(acceptance.Children.OfType<TextBlock>(), b => b.Text.Contains("yapılan işlerin sözleşme ve eklerine uygun", StringComparison.Ordinal));
             foreach(var index in new[]{0,2})
             {
                 var block=Assert.Single(document.Pages[index].Child.Children.OfType<TextBlock>().Where(b=>b.Text==context.ContractorName));

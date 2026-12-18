@@ -2244,7 +2244,7 @@ public sealed partial class HakedisCreateHybridUiContractTests
             .Select(element => (string?)element.Attribute("Text"))
             .Where(text => !string.IsNullOrWhiteSpace(text))
             .ToArray();
-        Assert.Contains("Hat", routeTableHeaders);
+        Assert.DoesNotContain("Hat", routeTableHeaders);
         Assert.Contains("Hattın Adı", routeTableHeaders);
         Assert.DoesNotContain("Söz. Gün", routeTableHeaders);
         Assert.Contains("Günlük Fiyat", routeTableHeaders);

@@ -34,7 +34,7 @@ internal static partial class OehsOfficialDocumentFactory
 
         AddText(page, "Yapılan Hizmetin Adı", x + 2, 139, 263, 79, 11.4, true, TextAlignment.Left);
         AddText(page, ":", x + 266, 139, 14, 79, 11.4, true, TextAlignment.Center);
-        var serviceName = BuildWorkTitle(c, includeRouteNumber: false, includeStudentSuffix: true);
+        var serviceName = BuildWorkTitle(c, includeStudentSuffix: true);
         // Older snapshots can carry a separate contract work description; retain it
         // alongside the route title, without repeating the same derived name.
         if (!string.IsNullOrWhiteSpace(c.WorkName)
@@ -86,11 +86,15 @@ internal static partial class OehsOfficialDocumentFactory
             AddRule(page, tx + (colWidths[i] - underlineWidth) / 2, y + 39, underlineWidth, 0.65);
             tx += colWidths[i];
         }
+        var increases = c.Increases ?? Array.Empty<RouteIncrease>();
+        var approvalText = increases.Count == 0 ? "...................." : string.Join(", ", increases
+            .Select(item => $"{item.ApprovalDate:dd.MM.yyyy}-{item.ApprovalNumber}").Distinct());
+        var annualIncrease = increases.Sum(item => item.AnnualIncrease);
         y += 42;
         for (var row = 0; row < 6; row++)
         {
             var values = row == 0
-                ? new[] { FormatMoney(c.ContractAmount, false), "....................", "....................", FormatMoney(c.ContractAmount, false) }
+                ? new[] { FormatMoney(c.ContractAmount, false), approvalText, increases.Count == 0 ? "...................." : FormatMoney(annualIncrease, false), FormatMoney(c.ContractAmount + annualIncrease, false) }
                 : new[] { "....................", "....................", "....................", "...................." };
             tx = x;
             for (var col = 0; col < colWidths.Length; col++)
@@ -122,7 +126,16 @@ internal static partial class OehsOfficialDocumentFactory
             tx = x;
             for (var col = 0; col < extensionWidths.Length; col++)
             {
-                AddText(page, ".................", tx, y, extensionWidths[col], 24, 11.4, false, TextAlignment.Center);
+                var value = row == 0 && c.Extension is { } extension
+                    ? col switch
+                    {
+                        0 => FormatDate(extension.ApprovalDate),
+                        1 => extension.ApprovalNumber,
+                        2 => $"{extension.WorkDays} iş günü",
+                        _ => FormatDate(extension.ApprovedEndDate)
+                    }
+                    : ".................";
+                AddText(page, value, tx, y, extensionWidths[col], 24, 11.4, false, TextAlignment.Center);
                 tx += extensionWidths[col];
             }
             y += 24;

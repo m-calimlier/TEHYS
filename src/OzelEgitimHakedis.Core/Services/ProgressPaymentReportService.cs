@@ -174,7 +174,7 @@ public static class ProgressPaymentReportService
         var reportBase = calculation.TransportNetAmount;
         var stampTaxRate = calculation.AppliedConstants?.StampTaxRate
                            ?? ProgressPaymentCalculator.StampTaxRate;
-        return reportBase < 0m ? 0m : reportBase * stampTaxRate;
+        return (reportBase < 0m ? 0m : reportBase * stampTaxRate) + calculation.StampTaxAdjustment;
     }
 
     public static decimal CalculateReportTotalDeductions(
@@ -202,9 +202,12 @@ public static class ProgressPaymentReportService
         var reportDeductions = CalculateReportTotalDeductions(
             current.Calculation,
             current.Input.ProgramType);
-        return decimal.Round(reportGross, 2, MidpointRounding.AwayFromZero)
-               - decimal.Round(reportDeductions, 2, MidpointRounding.AwayFromZero);
+        return SubtractDisplayedDeductions(reportGross, reportDeductions);
     }
+
+    public static decimal SubtractDisplayedDeductions(decimal gross, decimal deductions) =>
+        decimal.Round(gross, 2, MidpointRounding.AwayFromZero)
+        - decimal.Round(deductions, 2, MidpointRounding.AwayFromZero);
 
     private static bool IsWithinCurrentFiscalYear(
         ProgressPaymentHistoryData candidate,

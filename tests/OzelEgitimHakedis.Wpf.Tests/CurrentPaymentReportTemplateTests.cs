@@ -32,7 +32,7 @@ public sealed partial class OfficialDocumentOutputTests
             Assert.Equal(context.ReportNetPayable.ToString("N2",System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))+" TL",GetCellTextAt(page,495,777));
             var titleCell=page.Children.OfType<Border>().Single(b=>FixedPage.GetLeft(b)==84&&FixedPage.GetTop(b)==58&&b.Width==411);
             var title=Assert.IsType<TextBlock>(titleCell.Child);
-            Assert.Contains("2 Numaralı",title.Text);
+            Assert.DoesNotContain("2 Numaralı",title.Text);
             Assert.EndsWith("Hattı Taşıma İşi",title.Text);
             Assert.True(title.FontSize>=12,"The long work title must remain readable.");
             Assert.All(page.Children.OfType<Border>().Select(b=>b.Child).OfType<TextBlock>(),t=>Assert.Equal(Colors.Black,Assert.IsType<SolidColorBrush>(t.Foreground).Color));

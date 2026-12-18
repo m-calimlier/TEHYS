@@ -6,6 +6,24 @@ namespace OzelEgitimHakedis.Tests;
 
 public sealed class ProgressPaymentReportTests
 {
+    [Fact]
+    public void MysSample_NetMatchesTheDisplayedGrossAndDeductions()
+    {
+        var input = new ProgressPaymentInput(1m, 104720m, 0m, 5970m, 200000m, true, 0m, 0m, 0m,
+            ProgramType: TransportationProgramType.BasicOrSecondary);
+        var calculation = ProgressPaymentCalculator.Calculate(input);
+        var payment = new ProgressPaymentHistoryData(Guid.NewGuid(), new DateTime(2026, 11, 30), input, calculation);
+        var totals = ProgressPaymentReportService.Calculate(payment, new[] { payment });
+        Assert.Equal(110690m, calculation.GrossAmount);
+        Assert.Equal(1049.34m, decimal.Round(calculation.StampTax, 2, MidpointRounding.AwayFromZero));
+        Assert.Equal(358.20m, calculation.AdditionalGuarantee);
+        Assert.Equal(109282.46m, ProgressPaymentReportService.CalculateReportNetPayable(payment, totals));
+
+        var corrected = input with { DeductionAdjustments = new DeductionBreakdown(0m, -0.01m, 0m, 0m, 0m, 0m, 0.02m) };
+        var revised = payment with { Input = corrected, Calculation = ProgressPaymentCalculator.Calculate(corrected) };
+        Assert.Equal(109282.45m, ProgressPaymentReportService.CalculateReportNetPayable(revised, totals));
+    }
+
     private static readonly string[] ExpectedDocumentNames = new[]
             {
                 "Hakediş Raporu",

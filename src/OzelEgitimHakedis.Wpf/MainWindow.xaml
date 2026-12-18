@@ -367,6 +367,13 @@
                         <TextBox x:Name="ContractWorkDaysTextBox" Height="34" Style="{StaticResource FieldTextBox}" TabIndex="5" ToolTip="Toplam sözleşme iş günü. Bilinmiyorsa boş bırakın veya 0 girin; takvim günü ile karıştırmayın."/>
                     </StackPanel>
                 </Grid>
+                <CheckBox x:Name="ContractExtensionCheckBox" Content="Süre uzatımı var" Margin="0,10,0,6"/>
+                <UniformGrid Columns="4" Margin="0,0,0,6" IsEnabled="{Binding IsChecked, ElementName=ContractExtensionCheckBox}">
+                    <StackPanel Margin="0,0,8,0"><TextBlock Text="Olur tarihi" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="ExtensionApprovalDatePicker" Style="{StaticResource FieldDatePicker}"/></StackPanel>
+                    <StackPanel Margin="0,0,8,0"><TextBlock Text="Olur sayısı" Style="{StaticResource FieldLabel}"/><TextBox x:Name="ExtensionApprovalNumberTextBox" Style="{StaticResource FieldTextBox}"/></StackPanel>
+                    <StackPanel Margin="0,0,8,0"><TextBlock Text="Uzatım iş günü" Style="{StaticResource FieldLabel}"/><TextBox x:Name="ExtensionWorkDaysTextBox" Style="{StaticResource FieldTextBox}"/></StackPanel>
+                    <StackPanel><TextBlock Text="Onaylı yeni bitiş" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="ExtensionEndDatePicker" Style="{StaticResource FieldDatePicker}"/></StackPanel>
+                </UniformGrid>
                 <TextBlock Text="Bedel, günlük fiyat ve sözleşme tarihi hat kartından; KDV istisnası firma kartından alınır." Style="{StaticResource CardSubtitle}" TextWrapping="Wrap" Margin="0,10,0,0"/>
                 <TextBlock x:Name="ContractStatusTextBlock" Margin="0,8,0,0" Foreground="{StaticResource Blue600Brush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 <WrapPanel Margin="0,12,0,0">
@@ -523,17 +530,15 @@
                                                 <Grid x:Name="ProgressRouteTableHeaderGrid" Margin="0,2,0,0">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="48"/>
-                                                        <ColumnDefinition Width="1.55*"/>
                                                         <ColumnDefinition Width="1.8*"/>
 
                                                         <ColumnDefinition Width="92"/>
                                                         <ColumnDefinition Width="84"/>
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Grid.Column="0" Text="Seç" Foreground="#D7AE61" FontSize="10.5" FontWeight="Bold" Padding="5,4" Background="#23374E"/>
-                                                    <TextBlock Grid.Column="1" Text="Hat" Foreground="#D7AE61" FontSize="10.5" FontWeight="Bold" Padding="5,4" Background="#23374E"/>
-                                                    <TextBlock x:Name="ProgressRouteNameLabel" Grid.Column="2" Text="Hattın Adı" Foreground="#D7AE61" FontSize="10.5" FontWeight="Bold" Padding="5,4" Background="#23374E"/>
-                                                    <TextBlock Grid.Column="3" Text="Günlük Fiyat" Foreground="#D7AE61" FontSize="10.5" FontWeight="Bold" Padding="5,4" Background="#23374E"/>
-                                                    <TextBlock Grid.Column="4" Text="Durum" Foreground="#D7AE61" FontSize="10.5" FontWeight="Bold" Padding="5,4" Background="#23374E"/>
+                                                    <TextBlock x:Name="ProgressRouteNameLabel" Grid.Column="1" Text="Hattın Adı" Foreground="#D7AE61" FontSize="10.5" FontWeight="Bold" Padding="5,4" Background="#23374E"/>
+                                                    <TextBlock Grid.Column="2" Text="Günlük Fiyat" Foreground="#D7AE61" FontSize="10.5" FontWeight="Bold" Padding="5,4" Background="#23374E"/>
+                                                    <TextBlock Grid.Column="3" Text="Durum" Foreground="#D7AE61" FontSize="10.5" FontWeight="Bold" Padding="5,4" Background="#23374E"/>
                                                 </Grid>
                                                 <ListBox x:Name="ProgressRouteComboBox" Height="112" Margin="0,0,0,0" SelectionMode="Extended" SelectionChanged="ProgressRouteComboBox_SelectionChanged" BorderBrush="#A7B8C8" Background="{StaticResource NightTableBrush}" Foreground="{StaticResource NightTextBrush}" ScrollViewer.VerticalScrollBarVisibility="Auto">
                                                     <ListBox.ItemContainerStyle>
@@ -559,17 +564,15 @@
                                                             <Grid MinHeight="28">
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="48"/>
-                                                                    <ColumnDefinition Width="1.55*"/>
                                                                     <ColumnDefinition Width="1.8*"/>
 
                                                                     <ColumnDefinition Width="92"/>
                                                                     <ColumnDefinition Width="84"/>
                                                                 </Grid.ColumnDefinitions>
                                                                 <CheckBox Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" IsChecked="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected, Mode=TwoWay}" ToolTip="Bu hattı hakediş seçimine dahil et"/>
-                                                                <TextBlock Grid.Column="1" Text="{Binding RouteNumber}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" FontSize="11" VerticalAlignment="Center" Padding="5,3" TextTrimming="CharacterEllipsis"/>
-                                                                <TextBlock Grid.Column="2" Text="{Binding Name}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" FontSize="11" VerticalAlignment="Center" Padding="5,3" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-                                                                <TextBlock Grid.Column="3" Text="{Binding DailyPrice, StringFormat={}{0:N2} ₺}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" FontSize="11" VerticalAlignment="Center" Padding="5,3" TextAlignment="Right"/>
-                                                                <TextBlock Grid.Column="4" FontSize="10" FontWeight="Bold" VerticalAlignment="Center" Padding="5,3" TextAlignment="Center">
+                                                                <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" FontSize="11" VerticalAlignment="Center" Padding="5,3" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                                                <TextBlock Grid.Column="2" Text="{Binding DailyPrice, StringFormat={}{0:N2} ₺}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" FontSize="11" VerticalAlignment="Center" Padding="5,3" TextAlignment="Right"/>
+                                                                <TextBlock Grid.Column="3" FontSize="10" FontWeight="Bold" VerticalAlignment="Center" Padding="5,3" TextAlignment="Center">
                                                                     <TextBlock.Style>
                                                                         <Style TargetType="{x:Type TextBlock}">
                                                                             <Setter Property="Text" Value="FİYAT VAR"/>
@@ -760,8 +763,8 @@
                                                             </DataGrid.CellStyle>
                                                             <DataGrid.Columns>
 
-                                                                <DataGridTextColumn Header="Hat No" Binding="{Binding RouteNumber}" IsReadOnly="True" Width="65"/>
                                                                 <DataGridTemplateColumn Header="Dönem içi değişiklik" Width="170"><DataGridTemplateColumn.CellTemplate><DataTemplate><Button Content="{Binding PeriodChangeButtonText}" ToolTip="{Binding PeriodSummary}" Tag="{Binding}" Click="HybridPeriodChange_Click" Padding="5,2"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                                                <DataGridTextColumn Header="Hat No" Binding="{Binding RouteNumber}" IsReadOnly="True" Width="65"/>
                                                                 <DataGridTextColumn Header="Hattın Adı" Binding="{Binding RouteName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="170"/>
 <DataGridTextColumn Header="Ele Geçen" Binding="{Binding NetPayableText}" IsReadOnly="True" Width="125"/>
                                                                 <DataGridTextColumn Header="Hakediş Gün Sayısı" Binding="{Binding WorkDays, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" Width="110"/>
@@ -856,6 +859,7 @@
                                             <TextBlock Text="İŞLEMLER" Foreground="{StaticResource Gold500Brush}" FontSize="11.5" FontWeight="Bold"/>
                                             <TextBlock Text="Girdi ve hesap özetini kontrol ettikten sonra işlemi seçin." Style="{StaticResource CardSubtitle}" Margin="0,3,0,6"/>
                                             <WrapPanel>
+                                                <Button Content="Kuruş düzeltmesi" Click="DeductionAdjustments_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"/>
                                                 <Button Content="Dönem içi değişiklik" Click="HybridPeriodChange_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" ToolTip="Seçili hattın taşıma ve rehber gün, fiyat ve fiyat farkı bölümlerini düzenleyin."/>
                                                 <Button x:Name="CalculateProgressButton" Content="HAKEDİŞ HESAPLA/KAYDET" ToolTip="Hesaplama ile seçili hatların hakedişleri doğrulanır ve başarılıysa kayıt oluşturulur. Önizleme için canlı taslak netlerini inceleyin." Click="CalculateProgressButton_Click" Style="{StaticResource ModernButton}" MinWidth="245" Margin="0,0,8,6"/>
                                                 <Button x:Name="CancelProgressEditButton" Content="DÜZENLEME İPTAL" Click="CancelProgressEditButton_Click" Style="{StaticResource SecondaryButton}" MinWidth="170" Margin="0,0,8,6" Visibility="Collapsed"/>
@@ -901,14 +905,22 @@
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <StackPanel Margin="0,0,10,12"><TextBlock Text="Hat no *" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/><TextBox x:Name="RouteNumberTextBox" Height="34" Style="{StaticResource FieldTextBox}" TabIndex="2"/></StackPanel>
-                <StackPanel Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,12"><TextBlock x:Name="RouteNameLabel" Text="Hattın adı *" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/><TextBox x:Name="RouteNameTextBox" Height="34" Style="{StaticResource FieldTextBox}" TabIndex="3"/></StackPanel>
+                <TextBox x:Name="RouteNumberTextBox" Visibility="Collapsed"/>
+                <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,12"><TextBlock x:Name="RouteNameLabel" Text="Hattın adı *" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/><TextBox x:Name="RouteNameTextBox" Height="34" Style="{StaticResource FieldTextBox}" TabIndex="3"/></StackPanel>
                 <StackPanel Grid.Row="1" Margin="0,0,10,12"><TextBlock Text="Taşıma günlük fiyatı *" Height="34" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/><TextBox x:Name="RouteDailyPriceTextBox" Height="34" Style="{StaticResource FieldTextBox}" TabIndex="4"/></StackPanel>
                 <StackPanel x:Name="RouteGuideFieldPanel" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,12"><TextBlock x:Name="RouteGuideDailyPriceLabel" Text="Rehber Personel Günlük Fiyat" Height="34" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/><TextBox x:Name="RouteGuideDailyPriceTextBox" Height="34" Style="{StaticResource FieldTextBox}" TabIndex="6"/></StackPanel>
                 <StackPanel Grid.Row="2" Margin="0,0,10,0"><TextBlock Text="Sözleşme bedeli *" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/><TextBox x:Name="RouteContractAmountTextBox" Height="34" Style="{StaticResource FieldTextBox}" TabIndex="7"/></StackPanel>
                 <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,10,0"><TextBlock Text="Sözleşme tarihi *" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/><DatePicker x:Name="RouteContractDatePicker" Height="34" Style="{StaticResource FieldDatePicker}" DateValidationError="RouteDate_InvalidInput" SelectedDateChanged="TenderDate_Changed" TabIndex="8"/></StackPanel>
                 <TextBlock Grid.Row="2" Grid.Column="2" Text="Günlük fiyatlarda 4 ondalık basamak kullanılabilir. Hakediş günlerini yalnız Seçili Hatlar–Excel Hibrit Giriş tablosunda girin." Style="{StaticResource CardSubtitle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
             </Grid>
+            <CheckBox x:Name="RouteIncreaseCheckBox" Content="İş artışı var" Margin="0,10,0,6"/>
+            <UniformGrid Columns="5" Margin="0,0,0,6" IsEnabled="{Binding IsChecked, ElementName=RouteIncreaseCheckBox}">
+                <StackPanel><TextBlock Text="Olur tarihi" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="IncreaseApprovalDatePicker" Style="{StaticResource FieldDatePicker}"/></StackPanel>
+                <StackPanel><TextBlock Text="Olur sayısı" Style="{StaticResource FieldLabel}"/><TextBox x:Name="IncreaseApprovalNumberTextBox" Style="{StaticResource FieldTextBox}"/></StackPanel>
+                <StackPanel><TextBlock Text="Yeni günlük bedel" Style="{StaticResource FieldLabel}"/><TextBox x:Name="IncreaseDailyPriceTextBox" Style="{StaticResource FieldTextBox}"/></StackPanel>
+                <StackPanel><TextBlock Text="Yıllık artış tutarı" Style="{StaticResource FieldLabel}"/><TextBox x:Name="IncreaseAnnualTextBox" Style="{StaticResource FieldTextBox}"/></StackPanel>
+                <StackPanel><TextBlock Text="Yürürlük tarihi" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="IncreaseEffectiveDatePicker" Style="{StaticResource FieldDatePicker}"/></StackPanel>
+            </UniformGrid>
             <TextBlock x:Name="RouteStatusTextBlock" Foreground="#C5D7E7" TextWrapping="Wrap" Margin="0,10,0,0"/>
             <WrapPanel Margin="0,12,0,0">
                 <Button x:Name="AddRouteButton" Content="HAT KAYDET" Click="AddRouteButton_Click" Style="{StaticResource ModernButton}" Height="36" MinWidth="165" Margin="0,0,8,6" TabIndex="9"/>
@@ -919,7 +931,7 @@
         <Border Style="{StaticResource Card}" Margin="0,10,0,0"><StackPanel>
             <TextBlock Text="KAYITLI HATLAR" Style="{StaticResource CardTitle}"/>
             <Grid Margin="0,8,0,8"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel><TextBlock Text="Hat no, hat adı veya yüklenici ara" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/><TextBox x:Name="RouteSearchTextBox" Height="34" Style="{StaticResource FieldTextBox}" TextChanged="RouteSearch_TextChanged"/></StackPanel>
+                <StackPanel><TextBlock Text="Hat adı veya yüklenici ara" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/><TextBox x:Name="RouteSearchTextBox" Height="34" Style="{StaticResource FieldTextBox}" TextChanged="RouteSearch_TextChanged"/></StackPanel>
                 <TextBlock x:Name="RouteCountTextBlock" Grid.Column="1" Foreground="#C5D7E7" Margin="14,0,0,0" FontWeight="SemiBold" VerticalAlignment="Bottom"/>
             </Grid>
             <ItemsControl x:Name="RoutesListBox"><ItemsControl.ItemTemplate><DataTemplate>

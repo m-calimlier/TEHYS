@@ -1,4 +1,4 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using OzelEgitimHakedis.Core.Models;
 using OzelEgitimHakedis.Core.Services;
 using OzelEgitimHakedis.Wpf.Modules;
@@ -313,6 +313,7 @@ internal sealed class ContractsController
             ContractNumberTextBox.Text = contract.ContractNumber;
             ContractAmountTextBox.Text = FormatCalculationInput(contract.ContractAmount);
             ContractWorkDaysTextBox.Text = contract.ContractWorkDays.ToString(CultureInfo.CurrentCulture);
+            FillExtension(contract.Extension);
             ContractTransportDailyPriceTextBox.Text = FormatCalculationInput(contract.TransportDailyPrice);
             StartDatePicker.SelectedDate = contract.StartDate.ToDateTime(TimeOnly.MinValue);
             EndDatePicker.SelectedDate = contract.EndDate.ToDateTime(TimeOnly.MinValue);
@@ -342,6 +343,7 @@ internal sealed class ContractsController
         TenderNumberTextBox.Clear();
         ContractNumberTextBox.Clear();
         ContractWorkDaysTextBox.Clear();
+        FillExtension(null);
         ContractTransportDailyPriceTextBox.Clear();
         ContractAmountTextBox.Clear();
         StartDatePicker.SelectedDate = null;
@@ -600,6 +602,12 @@ internal sealed class ContractsController
             return;
         }
 
+        if (!TryReadExtension(DateOnly.FromDateTime(endDate!.Value), out var extension))
+        {
+            ShowContractValidation("Süre uzatımı için olur tarihi, sayısı, pozitif iş günü ve sözleşme bitişinden sonraki onaylı bitiş tarihini girin.");
+            return;
+        }
+
         var sourceTenderForEdit = _editingContractTender ?? TenderNumberTextBox.Text.Trim();
         var sourceContractNumberForEdit = _editingContractNumber ?? string.Empty;
         var oldContract = _editingContractTender is null
@@ -636,7 +644,7 @@ internal sealed class ContractsController
             oldContract?.ProgramType ??
                 (TryGetSelectedTransportationProgramType(out var selectedProgramType)
                     ? selectedProgramType
-                    : throw new InvalidOperationException("Yeni sözleşme için taşıma programı seçilmelidir.")));
+                    : throw new InvalidOperationException("Yeni sözleşme için taşıma programı seçilmelidir.")), extension);
 
         var duplicateTarget = _contracts.FirstOrDefault(x =>
             string.Equals(
@@ -1110,4 +1118,30 @@ ContractStatusTextBlock.Text="Arşiv sözleşmesi güncellendi; giriş alanları
     internal void ObserveContractTraceChanges(Action refresh)=>ContractAmountTextBox.TextChanged+=(_,_)=>refresh();
     internal void ClearContractAmountValidation()=>ClearInvalid(ContractAmountTextBox);
     internal IEnumerable<string?> ReadOpenDefinitionFields()=>new[]{TenderNumberTextBox.Text};
+
+    private void FillExtension(ContractExtension? extension)
+    {
+        _view.ContractExtensionCheckBox.IsChecked = extension is not null;
+        _view.ExtensionApprovalDatePicker.SelectedDate = extension?.ApprovalDate.ToDateTime(TimeOnly.MinValue);
+        _view.ExtensionApprovalNumberTextBox.Text = extension?.ApprovalNumber ?? string.Empty;
+        _view.ExtensionWorkDaysTextBox.Text = extension?.WorkDays.ToString(CultureInfo.CurrentCulture) ?? string.Empty;
+        _view.ExtensionEndDatePicker.SelectedDate = extension?.ApprovedEndDate.ToDateTime(TimeOnly.MinValue);
+    }
+
+    private bool TryReadExtension(DateOnly endDate, out ContractExtension? extension)
+    {
+        extension = null;
+        if (_view.ContractExtensionCheckBox.IsChecked != true) return true;
+
+        var number = _view.ExtensionApprovalNumberTextBox.Text.Trim();
+        if (_view.ExtensionApprovalDatePicker.SelectedDate is not { } approval ||
+            _view.ExtensionEndDatePicker.SelectedDate is not { } ending ||
+            number.Length == 0 ||
+            !int.TryParse(_view.ExtensionWorkDaysTextBox.Text, out var days) || days <= 0 ||
+            DateOnly.FromDateTime(ending) <= endDate)
+            return false;
+
+        extension = new ContractExtension(DateOnly.FromDateTime(approval), number, days, DateOnly.FromDateTime(ending));
+        return true;
+    }
 }

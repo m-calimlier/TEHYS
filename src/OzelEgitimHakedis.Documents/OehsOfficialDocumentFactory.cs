@@ -40,7 +40,8 @@ internal sealed record OehsOfficialDocumentContext(
     bool IsCombined = false,
     decimal? RawTransportPriceDifference = null,
     decimal? ReportStampTax = null,
-    decimal? ReportDeductions = null);
+    decimal? ReportDeductions = null,
+    ContractExtension? Extension = null, IReadOnlyList<RouteIncrease>? Increases = null);
 
 internal enum OehsOfficialDocumentKind
 {
@@ -231,7 +232,6 @@ internal static partial class OehsOfficialDocumentFactory
 
     private static string BuildWorkTitle(
         OehsOfficialDocumentContext context,
-        bool includeRouteNumber,
         bool includeStudentSuffix)
     {
         if(context.IsCombined)return context.WorkName;
@@ -258,20 +258,12 @@ internal static partial class OehsOfficialDocumentFactory
         else if (work.EndsWith(" Hattı", StringComparison.OrdinalIgnoreCase))
             work = work[..^" Hattı".Length].TrimEnd();
 
-        var prefix = includeRouteNumber && !string.Equals(routeNumber, "-", StringComparison.Ordinal)
-            ? $"{routeNumber} Numaralı "
-            : string.Empty;
         var suffix = includeStudentSuffix ? "Hattı Öğrenci Taşıma İşi" : "Hattı Taşıma İşi";
-        return $"{prefix}{work} {suffix}";
+        return $"{work} {suffix}";
     }
 
     private static string FormatWorkDays(OehsOfficialDocumentContext c) =>
-        c.ProgramType == TransportationProgramType.BasicOrSecondary &&
-        c.ContractStartDate.HasValue && c.ContractEndDate.HasValue
-            ? $"{FormatDate(c.ContractStartDate)}-{FormatDate(c.ContractEndDate)} Tarihleri Arasıdır."
-            : c.ContractWorkDays > 0
-                ? $"{c.ContractWorkDays} İş Günü"
-                : "-";
+        c.ContractWorkDays > 0 ? $"{c.ContractWorkDays} Gün" : "-";
 
     private static string FormatAcceptanceDuration(OehsOfficialDocumentContext c) =>
         c.ContractWorkDays <= 0

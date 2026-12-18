@@ -26,7 +26,7 @@ internal static partial class OehsOfficialDocumentFactory
         var date = FormatDate(c.PeriodDate);
 
         AddText(page, "HAK EDİŞ RAPORU", x, layout.TitleTop, w, 23, 16, true, TextAlignment.Center);
-        AddCell(page, BuildWorkTitle(c, includeRouteNumber: true, includeStudentSuffix: false), x, 58, 411, 91, 16, true, TextAlignment.Left, White, new Thickness(3, 5, 3, 3));
+        AddCell(page, BuildWorkTitle(c, includeStudentSuffix: false), x, 58, 411, 91, 16, true, TextAlignment.Left, White, new Thickness(3, 5, 3, 3));
         AddCell(page, $"Hakediş No : {paymentNo}", x + 411, 58, w - 411, 91, 13.3, true, TextAlignment.Center);
 
         AddCell(page, $"{date} TARİHİNE KADAR YAPILAN İŞİN", x, 149, w, 26, 13.3, true, TextAlignment.Center, White);

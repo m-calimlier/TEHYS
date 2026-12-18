@@ -20,23 +20,27 @@ internal static partial class OehsOfficialDocumentFactory
         // The transparent outer rule is drawn after the cells so its full width remains visible.
         AddText(page, "HİZMET İŞLERİ KABUL TUTANAĞI", x, layout.TitleTop, w, 22, 15.36, true, TextAlignment.Center);
 
+        var effectiveEnd = c.Extension?.ApprovedEndDate ?? c.ContractEndDate;
+        var extensionText = c.Extension is { } extension
+            ? $"{extension.ApprovalDate:dd.MM.yyyy} tarihli ve {extension.ApprovalNumber} sayılı Makam Oluru ile {extension.WorkDays} iş günü süre uzatımı verilmiştir."
+            : "Yoktur";
         var servicePeriod = ProgressPaymentAcceptancePeriodService.BuildServicePeriod(
             c.PeriodDate ?? c.GeneratedDate,
             c.ContractStartDate,
-            c.ContractEndDate);
+            effectiveEnd);
         var endDate = c.ContractEndDate;
-        var isJune=c.PeriodDate?.Month==6;
+        var isJune=c.Extension is null && c.PeriodDate?.Month==6;
         var completedDate=isJune?endDate:servicePeriod.End;
         var rows = new (string Label, string Value, double Height)[]
         {
-            ("İşin adı", BuildWorkTitle(c, includeRouteNumber: false, includeStudentSuffix: true), 118),
+            ("İşin adı", BuildWorkTitle(c, includeStudentSuffix: true), 118),
             ("Yüklenicinin adı/ticari unvanı", c.ContractorName, 34.6),
             ("Sözleşme tarihi", FormatDate(c.ContractDate), 34.6),
             ("Sözleşme bedeli", FormatMoney(c.ContractAmount), 34.6),
             ("Sözleşmeye göre işin süresi (takvim günü)", FormatAcceptanceDuration(c), 34.6),
             ("Sözleşmeye göre işin bitirilmesi gereken tarih", FormatDate(endDate), 34.6),
-            ("Varsa süre uzatımları", isJune && endDate.HasValue?$"Süre uzatımı verilmemiş olup, {FormatDate(endDate)} tarihinde bitmiştir":"", 34.6),
-            ("Süre uzatımı dahil işin bitirilmesi gereken tarih", FormatDate(endDate), 34.6),
+            ("Varsa süre uzatımları", extensionText, c.Extension is null ? 34.6 : 52),
+            ("Süre uzatımı dahil işin bitirilmesi gereken tarih", FormatDate(effectiveEnd), 34.6),
             ("İşin bitirildiği tarih", isJune?completedDate?.ToDateTime(TimeOnly.MinValue).ToString("dd.MM.yyyy dddd",Turkish) ?? "-":FormatLongDate(completedDate), 34.6)
         };
 
@@ -48,17 +52,14 @@ internal static partial class OehsOfficialDocumentFactory
             y += row.Height;
         }
 
-        var paragraphOne =
-            $"İlçe Milli Eğitim Müdürlüğü'nün {BuildWorkTitle(c, includeRouteNumber: true, includeStudentSuffix: false)} yüklenicisi {c.ContractorName} arasında imzalanan sözleşme kapsamında gerçekleştirilen iş için, {c.PreparerRole} {c.PreparerName} ve {c.ControllerRole} {c.ControllerName} tarafından inceleme yapılmış yüklenici, {c.ContractorName} tarafından {servicePeriod.Start:dd.MM.yyyy} / {servicePeriod.End:dd.MM.yyyy} tarihleri arasında yapılan işlerin,";
-        var paragraphTwo =
-            "Sözleşme ve eklerine uygun olduğu ve kabule engel olabilecek eksik kusur ve arızaların bulunmadığı görülmüştür.";
-        var paragraphOneY = y + 16;
-        var narrative = MakeText(paragraphOne, 14.08, false, TextAlignment.Justify, Black, new Thickness(0));
+        var paragraph =
+            $"İlçe Milli Eğitim Müdürlüğü'nün {BuildWorkTitle(c, includeStudentSuffix: false)} yüklenicisi {c.ContractorName} arasında imzalanan sözleşme kapsamında gerçekleştirilen iş için, {c.PreparerRole} {c.PreparerName} ve {c.ControllerRole} {c.ControllerName} tarafından inceleme yapılmış yüklenici, {c.ContractorName} tarafından {servicePeriod.Start:dd.MM.yyyy} / {servicePeriod.End:dd.MM.yyyy} tarihleri arasında yapılan işlerin sözleşme ve eklerine uygun olduğu ve kabule engel olabilecek eksik kusur ve arızaların bulunmadığı görülmüştür.";
+        var paragraphY = y + 16;
+        var narrative = MakeText(paragraph, 14.08, false, TextAlignment.Justify, Black, new Thickness(0));
         var paragraphHeight = Math.Max(105, PdfVectorWriter.RequiredTextHeight(narrative, w - 4));
         // Grow the paragraph before reducing its font, with a fixed reserve for signatures.
-        paragraphHeight = Math.Min(paragraphHeight, 748 - paragraphOneY - 62);
-        AddText(page, paragraphOne, x + 2, paragraphOneY, w - 4, paragraphHeight, 14.08, false, TextAlignment.Justify);
-        AddText(page, paragraphTwo, x + 2, paragraphOneY + paragraphHeight + 14, w - 4, 48, 14.08, false, TextAlignment.Justify);
+        paragraphHeight = Math.Min(paragraphHeight, 748 - paragraphY);
+        AddText(page, paragraph, x + 2, paragraphY, w - 4, paragraphHeight, 14.08, false, TextAlignment.Justify);
 
         AddOuterFrame(page,x,layout.FrameTop,w,y-38);
         AddText(page, "Yüklenici", x + 12, 778, 280, 24, 12.8, true, TextAlignment.Center);

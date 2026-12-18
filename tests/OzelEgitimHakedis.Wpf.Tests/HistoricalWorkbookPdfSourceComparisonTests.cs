@@ -375,14 +375,15 @@ public sealed class HistoricalWorkbookPdfSourceComparisonTests
         Assert.Contains("93.318,27 TL", report, StringComparison.Ordinal);
         Assert.Contains("968,87 TL", report, StringComparison.Ordinal);
         Assert.Contains("92.349,40 TL", report, StringComparison.Ordinal);
-        Assert.Contains("1 Numaralı Kaynak Test Güzergâhı Hattı Taşıma İşi", report, StringComparison.Ordinal);
+        Assert.Contains("Kaynak Test Güzergâhı Hattı Taşıma İşi", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("1 Numaralı", report, StringComparison.Ordinal);
         Assert.Contains("31.10.2026 TARİHİNE KADAR YAPILAN İŞİN", report, StringComparison.Ordinal);
         Assert.DoesNotContain("30.04.2026 TARİHİNE KADAR YAPILAN İŞİN", report, StringComparison.Ordinal);
 
         var service = PageText(outputs, OehsOfficialDocumentKind.HizmetIsleriHakedisRaporu);
         Assert.Contains("19.10.2026", service, StringComparison.Ordinal);
         Assert.Contains("Sözleşme Tarihi ve No.su", service, StringComparison.Ordinal);
-        Assert.Contains("181 İş Günü", service, StringComparison.Ordinal);
+        Assert.Contains("181 Gün", service, StringComparison.Ordinal);
         Assert.Contains("M.Y.H.B.Y. Örnek No: 4", service, StringComparison.Ordinal);
         Assert.Contains("No.su" + Environment.NewLine + ":" + Environment.NewLine + "1", service, StringComparison.Ordinal);
         Assert.Contains("Kaynak Test Güzergâhı Hattı Öğrenci Taşıma İşi", service, StringComparison.Ordinal);
@@ -423,13 +424,14 @@ public sealed class HistoricalWorkbookPdfSourceComparisonTests
         Assert.Contains("1.890,08 TL", report, StringComparison.Ordinal);
         Assert.Contains("12.300,77 TL", report, StringComparison.Ordinal);
         Assert.Contains("207.012,08 TL", report, StringComparison.Ordinal);
-        Assert.Contains("1 Numaralı Kaynak Test Güzergâhı Hattı Taşıma İşi", report, StringComparison.Ordinal);
+        Assert.Contains("Kaynak Test Güzergâhı Hattı Taşıma İşi", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("1 Numaralı", report, StringComparison.Ordinal);
         Assert.Contains("30.09.2026 TARİHİNE KADAR YAPILAN İŞİN", report, StringComparison.Ordinal);
 
         var service = PageText(outputs, OehsOfficialDocumentKind.HizmetIsleriHakedisRaporu);
         Assert.Contains("19.10.2026", service, StringComparison.Ordinal);
         Assert.Contains("Sözleşme Tarihi ve No.su", service, StringComparison.Ordinal);
-        Assert.Contains("14.09.2026-25.06.2027 Tarihleri Arasıdır.", service, StringComparison.Ordinal);
+        Assert.Contains("181 Gün", service, StringComparison.Ordinal);
         Assert.Contains("M.Y.H.B.Y. Örnek No: 4", service, StringComparison.Ordinal);
         Assert.Contains("No.su" + Environment.NewLine + ":" + Environment.NewLine + "1", service, StringComparison.Ordinal);
         Assert.Contains("Kaynak Test Güzergâhı Hattı Öğrenci Taşıma İşi", service, StringComparison.Ordinal);

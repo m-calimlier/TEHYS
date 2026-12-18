@@ -1,4 +1,4 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using OzelEgitimHakedis.Core.Models;
 using OzelEgitimHakedis.Core.Services;
 using OzelEgitimHakedis.Wpf.Modules;
@@ -279,13 +279,13 @@ internal sealed class RecordsController
         var tender=(archive?ArchiveTenderFilter:HistoryTenderFilter).Text;
         var periods=new List<ProgressPaymentMonthOption>();
         foreach(var contract in _contracts.Where(c=>c.EndDate>=c.StartDate && c.ProgramType==program && PaymentOperationsService.Contains(c.TenderNumber,tender)))
-            periods.AddRange(ProgressPaymentMonthService.BuildOptions(contract.StartDate,contract.EndDate));
+            periods.AddRange(ProgressPaymentMonthService.BuildOptions(contract.StartDate, contract.EffectiveEndDate));
         IEnumerable<ProgressPaymentHistoryData> payments=_progressHistory;
         if(archive)
         {
             var snapshots=ReadOperationArchives().Where(a=>a.Contract.ProgramType==program && PaymentOperationsService.Contains(a.Contract.TenderNumber,tender)).ToArray();
             foreach(var snapshot in snapshots.Where(a=>a.Contract.EndDate>=a.Contract.StartDate))
-                periods.AddRange(ProgressPaymentMonthService.BuildOptions(snapshot.Contract.StartDate,snapshot.Contract.EndDate));
+                periods.AddRange(ProgressPaymentMonthService.BuildOptions(snapshot.Contract.StartDate, snapshot.Contract.EffectiveEndDate));
             payments=snapshots.Select(a=>a.ProgressPayment);
         }
         foreach(var payment in payments.Where(p=>p.Input.ProgramType==program && PaymentOperationsService.Contains(p.TenderNumber,tender)))

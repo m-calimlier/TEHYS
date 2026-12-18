@@ -36,12 +36,18 @@ public sealed record ContractDraftData(
     string BankAccountNumber = "",
     int ContractWorkDays = 0,
     decimal TransportDailyPrice = 0m,
-    TransportationProgramType ProgramType = TransportationProgramType.SpecialEducation)
+    TransportationProgramType ProgramType = TransportationProgramType.SpecialEducation,
+    ContractExtension? Extension = null)
 {
+    public DateOnly EffectiveEndDate => Extension?.ApprovedEndDate ?? EndDate;
     public string ProgramDisplayText => ProgramType == TransportationProgramType.BasicOrSecondary
         ? "Temel Eğitim/Ortaöğretim Taşıma" : "Özel Eğitim Taşıma";
     public string DisplayText => $"{TenderNumber} • {ProgramDisplayText}";
 }
+
+public sealed record ContractExtension(DateOnly ApprovalDate, string ApprovalNumber, int WorkDays, DateOnly ApprovedEndDate);
+
+public sealed record RouteIncrease(DateOnly ApprovalDate, string ApprovalNumber, decimal DailyPrice, decimal AnnualIncrease, DateOnly EffectiveDate);
 
 public sealed record RouteData(
     string RouteNumber,
@@ -54,7 +60,7 @@ public sealed record RouteData(
     string ContractNumber = "",
     TransportationProgramType ProgramType = TransportationProgramType.SpecialEducation,
     decimal? ContractAmount = null,
-    DateOnly? ContractDate = null);
+    DateOnly? ContractDate = null, RouteIncrease? Increase = null);
 
 public sealed record ProgressPaymentHistoryData(
     Guid Id,
@@ -77,7 +83,8 @@ public sealed record ProgressPaymentHistoryData(
     string? ContractorTaxOrIdentityNumber = null,
     Guid? BatchId = null,
     string? BatchDisplayName = null,
-    string? BatchRouteNumbers = null);
+    string? BatchRouteNumbers = null,
+    ContractExtension? Extension = null);
 /// <summary>Confirmed, period-specific grid input; never an issued payment or archive.</summary>
 public sealed record HybridPaymentDraftData(
     string RouteKey,

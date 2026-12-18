@@ -24,14 +24,19 @@ internal static class OehsCombinedDocumentContext
                 Ded(d=>d.SocialSecurityDebt),Ded(d=>d.MinimumWageSupport),Ded(d=>d.AdditionalGuarantee))
         };
         var name=string.Join(" - ",contexts.Select(c=>StripSuffix(string.IsNullOrWhiteSpace(c.RouteName)?c.WorkName:c.RouteName)))+" Hattı Taşıma İşi";
+        var reportDeductions = contexts.Sum(c => ProgressPaymentReportService.CalculateReportTotalDeductions(
+            c.Calculation, c.ProgramType, RawDifference(c)));
         return first with
         {
             WorkName=name,RouteName=name,RouteNumber=string.Join("+",contexts.Select(c=>c.RouteNumber)),IsCombined=true,
             Calculation=calculation,ContractAmount=contexts.Sum(c=>c.ContractAmount),
+            Increases=contexts.SelectMany(c=>c.Increases ?? Array.Empty<RouteIncrease>()).ToArray(),
             ReportStampTax=contexts.Sum(c=>ProgressPaymentReportService.CalculateReportStampTax(c.Calculation,c.ProgramType,RawDifference(c))),
-            ReportDeductions=contexts.Sum(c=>ProgressPaymentReportService.CalculateReportTotalDeductions(c.Calculation,c.ProgramType,RawDifference(c))),
+            ReportDeductions=reportDeductions,
             Payments=contexts.SelectMany(c=>c.Payments).DistinctBy(p=>p.Id).ToArray(),
-            ReportNetPayable=contexts.Sum(c=>c.ReportNetPayable),PreviousDeduction=contexts.Sum(c=>c.PreviousDeduction),
+            ReportNetPayable=ProgressPaymentReportService.SubtractDisplayedDeductions(
+                contexts.Sum(c => c.ReportTotals.CurrentTotal) + calculation.Vat, reportDeductions),
+            PreviousDeduction=contexts.Sum(c=>c.PreviousDeduction),
             ReportTotals=new(contexts.Sum(c=>c.ReportTotals.CumulativeServiceAmount),contexts.Sum(c=>c.ReportTotals.CumulativePriceDifference),
                 contexts.Sum(c=>c.ReportTotals.CumulativeTotal),contexts.Sum(c=>c.ReportTotals.PreviousTotal),contexts.Sum(c=>c.ReportTotals.CurrentTotal))
                 {CurrentPriceDifference=contexts.Sum(c=>c.ReportTotals.CurrentPriceDifference),

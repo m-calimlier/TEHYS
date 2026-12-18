@@ -1,4 +1,4 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using OzelEgitimHakedis.Core.Models;
 using OzelEgitimHakedis.Core.Services;
 using OzelEgitimHakedis.Wpf.Modules;
@@ -91,6 +91,11 @@ internal interface IContractsView { Window Owner { get; }
     System.Windows.Controls.Border ContractValidationBanner { get; }
     System.Windows.Controls.TextBlock ContractValidationMessageTextBlock { get; }
     System.Windows.Controls.TextBox ContractWorkDaysTextBox { get; }
+    System.Windows.Controls.DatePicker ExtensionApprovalDatePicker { get; }
+    System.Windows.Controls.CheckBox ContractExtensionCheckBox { get; }
+    System.Windows.Controls.DatePicker ExtensionEndDatePicker { get; }
+    System.Windows.Controls.TextBox ExtensionApprovalNumberTextBox { get; }
+    System.Windows.Controls.TextBox ExtensionWorkDaysTextBox { get; }
     System.Windows.Controls.CheckBox ContractorVatExemptCheckBox { get; }
     System.Windows.Controls.ItemsControl ContractsListBox { get; }
     System.Windows.Controls.DatePicker EndDatePicker { get; }
@@ -148,6 +153,11 @@ internal sealed class ContractsView(MainWindow window) : IContractsView
     public System.Windows.Controls.Border ContractValidationBanner => window.ContractValidationBanner;
     public System.Windows.Controls.TextBlock ContractValidationMessageTextBlock => window.ContractValidationMessageTextBlock;
     public System.Windows.Controls.TextBox ContractWorkDaysTextBox => window.ContractWorkDaysTextBox;
+    public System.Windows.Controls.DatePicker ExtensionApprovalDatePicker => window.ExtensionApprovalDatePicker;
+    public System.Windows.Controls.CheckBox ContractExtensionCheckBox => window.ContractExtensionCheckBox;
+    public System.Windows.Controls.DatePicker ExtensionEndDatePicker => window.ExtensionEndDatePicker;
+    public System.Windows.Controls.TextBox ExtensionApprovalNumberTextBox => window.ExtensionApprovalNumberTextBox;
+    public System.Windows.Controls.TextBox ExtensionWorkDaysTextBox => window.ExtensionWorkDaysTextBox;
     public System.Windows.Controls.CheckBox ContractorVatExemptCheckBox => window.ContractorVatExemptCheckBox;
     public System.Windows.Controls.ItemsControl ContractsListBox => window.ContractsListBox;
     public System.Windows.Controls.DatePicker EndDatePicker => window.EndDatePicker;
@@ -359,6 +369,12 @@ internal interface IInputsView { Window Owner { get; }
     System.Windows.Controls.TextBox RouteDailyPriceTextBox { get; }
     System.Windows.Controls.TextBox RouteNameTextBox { get; }
     System.Windows.Controls.TextBox RouteNumberTextBox { get; }
+    System.Windows.Controls.CheckBox RouteIncreaseCheckBox { get; }
+    System.Windows.Controls.DatePicker IncreaseApprovalDatePicker { get; }
+    System.Windows.Controls.TextBox IncreaseApprovalNumberTextBox { get; }
+    System.Windows.Controls.TextBox IncreaseDailyPriceTextBox { get; }
+    System.Windows.Controls.TextBox IncreaseAnnualTextBox { get; }
+    System.Windows.Controls.DatePicker IncreaseEffectiveDatePicker { get; }
     System.Windows.Controls.DatePicker StartDatePicker { get; }
     System.Windows.Controls.DatePicker TenderDatePicker { get; }
     System.Windows.Controls.TextBox TenderNumberTextBox { get; }
@@ -396,6 +412,12 @@ internal sealed class InputsView(MainWindow window) : IInputsView
     public System.Windows.Controls.TextBox RouteDailyPriceTextBox => window.RouteDailyPriceTextBox;
     public System.Windows.Controls.TextBox RouteNameTextBox => window.RouteNameTextBox;
     public System.Windows.Controls.TextBox RouteNumberTextBox => window.RouteNumberTextBox;
+    public System.Windows.Controls.CheckBox RouteIncreaseCheckBox => window.RouteIncreaseCheckBox;
+    public System.Windows.Controls.DatePicker IncreaseApprovalDatePicker => window.IncreaseApprovalDatePicker;
+    public System.Windows.Controls.TextBox IncreaseApprovalNumberTextBox => window.IncreaseApprovalNumberTextBox;
+    public System.Windows.Controls.TextBox IncreaseDailyPriceTextBox => window.IncreaseDailyPriceTextBox;
+    public System.Windows.Controls.TextBox IncreaseAnnualTextBox => window.IncreaseAnnualTextBox;
+    public System.Windows.Controls.DatePicker IncreaseEffectiveDatePicker => window.IncreaseEffectiveDatePicker;
     public System.Windows.Controls.DatePicker StartDatePicker => window.StartDatePicker;
     public System.Windows.Controls.DatePicker TenderDatePicker => window.TenderDatePicker;
     public System.Windows.Controls.TextBox TenderNumberTextBox => window.TenderNumberTextBox;
@@ -737,6 +759,12 @@ internal interface IRoutesView { Window Owner { get; }
     System.Windows.Controls.TextBlock RouteNameLabel { get; }
     System.Windows.Controls.TextBox RouteNameTextBox { get; }
     System.Windows.Controls.TextBox RouteNumberTextBox { get; }
+    System.Windows.Controls.CheckBox RouteIncreaseCheckBox { get; }
+    System.Windows.Controls.DatePicker IncreaseApprovalDatePicker { get; }
+    System.Windows.Controls.TextBox IncreaseApprovalNumberTextBox { get; }
+    System.Windows.Controls.TextBox IncreaseDailyPriceTextBox { get; }
+    System.Windows.Controls.TextBox IncreaseAnnualTextBox { get; }
+    System.Windows.Controls.DatePicker IncreaseEffectiveDatePicker { get; }
     System.Windows.Controls.TextBox RouteSearchTextBox { get; }
     System.Windows.Controls.TextBlock RouteSelectedContractorTextBlock { get; }
     System.Windows.Controls.TextBlock RouteSelectedTenderTextBlock { get; }
@@ -770,6 +798,12 @@ internal sealed class RoutesView(MainWindow window) : IRoutesView
     public System.Windows.Controls.TextBlock RouteNameLabel => window.RouteNameLabel;
     public System.Windows.Controls.TextBox RouteNameTextBox => window.RouteNameTextBox;
     public System.Windows.Controls.TextBox RouteNumberTextBox => window.RouteNumberTextBox;
+    public System.Windows.Controls.CheckBox RouteIncreaseCheckBox => window.RouteIncreaseCheckBox;
+    public System.Windows.Controls.DatePicker IncreaseApprovalDatePicker => window.IncreaseApprovalDatePicker;
+    public System.Windows.Controls.TextBox IncreaseApprovalNumberTextBox => window.IncreaseApprovalNumberTextBox;
+    public System.Windows.Controls.TextBox IncreaseDailyPriceTextBox => window.IncreaseDailyPriceTextBox;
+    public System.Windows.Controls.TextBox IncreaseAnnualTextBox => window.IncreaseAnnualTextBox;
+    public System.Windows.Controls.DatePicker IncreaseEffectiveDatePicker => window.IncreaseEffectiveDatePicker;
     public System.Windows.Controls.TextBox RouteSearchTextBox => window.RouteSearchTextBox;
     public System.Windows.Controls.TextBlock RouteSelectedContractorTextBlock => window.RouteSelectedContractorTextBlock;
     public System.Windows.Controls.TextBlock RouteSelectedTenderTextBlock => window.RouteSelectedTenderTextBlock;

@@ -21,7 +21,7 @@ internal static class PaymentCreationWorkflow
         var routes = requests.Select(x => x.Route).ToArray();
         var history = data.ProgressPayments ?? Array.Empty<ProgressPaymentHistoryData>();
         var selectedPeriod = ProgressPaymentMonthService.FindForPeriod(
-            ProgressPaymentMonthService.BuildOptions(contract.StartDate, contract.EndDate), periodDate);
+            ProgressPaymentMonthService.BuildOptions(contract.StartDate, contract.EffectiveEndDate), periodDate);
         if (selectedPeriod is null)
             return new(Array.Empty<ProgressPaymentHistoryData>(), new[]{"SeÃ§ilen ay sÃ¶zleÅŸme tarih aralÄ±ÄŸÄ±nda deÄŸil; hakediÅŸ kaydÄ± oluÅŸturulmadÄ±."});
         var requestNames = requests.ToDictionary(x => RouteKey(x.Route), x => x.ContractorName, StringComparer.Ordinal);
@@ -111,7 +111,13 @@ internal static class PaymentCreationWorkflow
                 hasGuide ? row.GuideDailyPrice : 0m,
                 hasGuide ? row.GuideDiscountAmount : 0m,
                 hasGuide ? row.GuidePriceDifference : 0m,
-                contract.ProgramType, row.TransportPeriods, hasGuide ? row.GuidePeriods : null, row.HasPeriodChanges);
+                contract.ProgramType, row.TransportPeriods, hasGuide ? row.GuidePeriods : null, row.HasPeriodChanges, row.DeductionAdjustments, route.Increase is { } increase && increase.EffectiveDate <= selectedPeriod.EndDate ? increase : null);
+
+            if (!TryApplyIncrease(input, route.DailyPrice, selectedPeriod, out input))
+            {
+                errors.Add($"{route.Name}: yürürlük tarihinden önceki ve sonraki fiilî günleri Dönem içi değişiklik ekranına girin.");
+                continue;
+            }
 
             // Period arrays are supplied by the editor adapter unchanged.
             var calculation = ProgressPaymentCalculator.Calculate(input, constants);
@@ -135,7 +141,7 @@ internal static class PaymentCreationWorkflow
                 identity,
                 BatchId: batchId,
                 BatchDisplayName: batchDisplayName,
-                BatchRouteNumbers: batchRouteNumbers);
+                BatchRouteNumbers: batchRouteNumbers, Extension: contract.Extension);
 
             var validationErrors = ProgressPaymentValidationService.ValidateCreation(
                 data, contract,
@@ -175,13 +181,27 @@ internal static class PaymentCreationWorkflow
             request.ContractorName, route.TenderNumber, contract.ContractNumber, contract.TenderDate,
             route.ContractDate ?? contract.ContractDate, contract.StartDate, contract.EndDate,
             request.BankAccountNumber, OehsIdentityService.NormalizeIdentity(route.ContractorTaxOrIdentityNumber),
-            BatchId: batchId, BatchDisplayName: batchName, BatchRouteNumbers: batchNumbers);
+            BatchId: batchId, BatchDisplayName: batchName, BatchRouteNumbers: batchNumbers, Extension: metadata?.Extension ?? contract.Extension);
         return PrepareSingle(data, contract, route, candidate, constants, request.EditingId.HasValue, request.Archived);
     }
 
     public static PreparedPayments PrepareSingle(OehsApplicationData data, ContractDraftData contract, RouteData route,
         ProgressPaymentHistoryData candidate, ProgressPaymentCalculationConstants constants, bool editing, bool archived)
     {
+        if (!editing && !archived && candidate.PeriodDate is { } date &&
+            route.Increase is { } increase && increase.EffectiveDate <= date)
+        {
+            var month = ProgressPaymentMonthService.FindForPeriod(
+                ProgressPaymentMonthService.BuildOptions(contract.StartDate, contract.EffectiveEndDate), date);
+            if (month is not null)
+            {
+                if (!TryApplyIncrease(candidate.Input with { Increase = increase }, route.DailyPrice, month, out var prepared))
+                    return new(Array.Empty<ProgressPaymentHistoryData>(),
+                        new[] { "Yürürlük tarihinden önceki ve sonraki fiilî günleri Dönem içi değişiklik ekranına girin." });
+                candidate = candidate with { Input = prepared };
+            }
+        }
+
         var errors = archived ? Array.Empty<string>()
             : ProgressPaymentValidationService.ValidateCreation(data, contract, route, candidate, editing);
         return errors.Count > 0 ? new(Array.Empty<ProgressPaymentHistoryData>(), errors)
@@ -214,4 +234,27 @@ internal static class PaymentCreationWorkflow
 
     private static string RouteKey(RouteData route) => OehsIdentityService.BuildRouteKey(
         route.TenderNumber, route.RouteNumber, route.ContractorTaxOrIdentityNumber, route.ContractNumber, route.ProgramType);
+
+    internal static bool TryApplyIncrease(ProgressPaymentInput original, decimal oldPrice,
+        ProgressPaymentMonthOption period, out ProgressPaymentInput input)
+    {
+        input = original;
+        if (input.Increase is not { } increase) return true;
+        if (period.StartDate >= increase.EffectiveDate)
+        {
+            input = input with
+            {
+                DailyPrice = increase.DailyPrice,
+                TransportPeriods = input.TransportPeriods?.Select(part => part with { DailyPrice = increase.DailyPrice }).ToArray()
+            };
+            return true;
+        }
+        if (input.WorkDays == 0m) return true;
+
+        if (input.TransportPeriods is not { Count: 2 } parts ||
+            parts[0].DailyPrice != oldPrice || parts[1].DailyPrice != increase.DailyPrice)
+            return false;
+        return parts[0].WorkDays <= increase.EffectiveDate.DayNumber - period.StartDate.DayNumber &&
+               parts[1].WorkDays <= period.EndDate.DayNumber - increase.EffectiveDate.DayNumber + 1;
+    }
 }

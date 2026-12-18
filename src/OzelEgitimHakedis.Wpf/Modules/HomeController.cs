@@ -1,4 +1,4 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using OzelEgitimHakedis.Core.Models;
 using OzelEgitimHakedis.Core.Services;
 using OzelEgitimHakedis.Wpf.Modules;
@@ -136,7 +136,7 @@ internal sealed class HomeController
         var contracts=_contracts.Where(c=>c.ProgramType==HomeProgram);
         if(HomeTenderListBox.SelectedItem is ContractDraftData selected && selected.ProgramType==HomeProgram)
             contracts=contracts.Where(c=>c==selected);
-        var options=contracts.SelectMany(c=>ProgressPaymentMonthService.BuildOptions(c.StartDate,c.EndDate))
+        var options=contracts.SelectMany(c=>ProgressPaymentMonthService.BuildOptions(c.StartDate, c.EffectiveEndDate))
             .GroupBy(p=>(p.StartDate.Year,p.StartDate.Month))
             .Select(g=>new ProgressPaymentMonthOption(g.Min(p=>p.StartDate),g.Max(p=>p.EndDate)))
             .OrderBy(p=>p.StartDate).ToArray();

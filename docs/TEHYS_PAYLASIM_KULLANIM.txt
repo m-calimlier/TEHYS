@@ -1,7 +1,7 @@
-﻿TAŞIMALI EĞİTİM HAKEDİŞ YÖNETİM SİSTEMİ (TEHYS) 1.0.1
+TAŞIMALI EĞİTİM HAKEDİŞ YÖNETİM SİSTEMİ (TEHYS) 1.0.2
 
 WINDOWS 64-BİT İÇİN
-TEHYS-1.0.1-Setup-win-x64.exe dosyasını açın ve kurulum sihirbazını tamamlayın.
+TEHYS-1.0.2-Setup-win-x64.exe dosyasını açın ve kurulum sihirbazını tamamlayın.
 Kurulumdan sonra Başlat menüsünden TEHYS uygulamasını açın.
 Excel veya ayrıca .NET kurmanız gerekmez.
 
@@ -36,6 +36,6 @@ sayısal değerleridir; Excel içinde sonradan girdi değişirse otomatik
 yeniden hesaplama yapılmaz.
 
 PAYLAŞMA
-GitHub Releases sayfasındaki TEHYS-1.0.1-win-x64.zip dosyasını indirin.
-Arkadaşınıza doğrudan ZIP'i veya Releases bağlantısını gönderebilirsiniz.
+GitHub Releases sayfasındaki TEHYS-1.0.2-Setup-win-x64.exe dosyasını indirin.
+Kurulum dosyasını veya Releases bağlantısını paylaşabilirsiniz.
 Source code dosyaları çalıştırılabilir program değildir.

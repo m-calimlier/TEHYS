@@ -19,7 +19,7 @@ internal static partial class OehsOfficialDocumentFactory
         var w = layout.Width;
         AddText(page, "HAKEDİŞ İCMALİ", x, layout.TitleTop, w, 28, 15, true, TextAlignment.Center);
 
-        AddCell(page, BuildWorkTitle(c, includeRouteNumber: false, includeStudentSuffix: true), x, 47, 555, 87, 12.0, true, TextAlignment.Left, White, new Thickness(5, 3, 5, 2));
+        AddCell(page, BuildWorkTitle(c, includeStudentSuffix: true), x, 47, 555, 87, 12.0, true, TextAlignment.Left, White, new Thickness(5, 3, 5, 2));
         AddCell(page, $"Sayfa No : {pageNumber}", x + 555, 47, w - 555, 43.5, 13.3, true, TextAlignment.Left);
         AddCell(page, $"Hakediş No : {c.ProgressPaymentNumber?.ToString(Turkish) ?? "-"}", x + 555, 90.5, w - 555, 43.5, 13.3, true, TextAlignment.Left);
 
