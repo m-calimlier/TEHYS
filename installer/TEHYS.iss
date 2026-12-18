@@ -2,7 +2,7 @@
 #define ExistingCleanTask
 #define CustomDataPreparation
 #ifndef AppVersion
-  #define AppVersion "1.0.2"
+  #define AppVersion "1.0.3"
 #endif
 #ifndef PackageDir
   #define PackageDir "..\dist\TEHYS-" + AppVersion + "-win-x64"

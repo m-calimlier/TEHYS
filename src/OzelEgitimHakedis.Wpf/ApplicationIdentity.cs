@@ -4,6 +4,6 @@ namespace OzelEgitimHakedis.Wpf;
 
 public static class ApplicationIdentity
 {
-    public static string Version => typeof(ApplicationIdentity).Assembly.GetName().Version?.ToString(3) ?? "1.0.2";
+    public static string Version => typeof(ApplicationIdentity).Assembly.GetName().Version?.ToString(3) ?? "1.0.3";
     public static string HeaderTitle => "TEHYS " + Version;
 }

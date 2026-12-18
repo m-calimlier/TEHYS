@@ -9,12 +9,12 @@ TEHYS, Temel Eğitim ve Özel Eğitim taşıma hakedişleri için Windows uygula
 | Visual Studio çözümü | `TEHYS.sln` |
 | Güncel kaynak sürümünün kullanıcı verisi | `Masaüstü/TEHYS` |
 | Windows kurulum konumu | `%LOCALAPPDATA%/Programs/TEHYS` |
-| Windows kurulum dosyası | `OzelEgitimHakedisSistemi-Kurulum-0.1.6.exe` |
+| Windows kurulum dosyası | `TEHYS-1.0.3-Setup-win-x64.exe` |
 
 `OEHS` ve `OzelEgitimHakedisSistemi` adları eski kayıtların taşınması ve mevcut araçlarla uyumluluk için kaynakta kullanılır.
 
-**Windows kurulumu.** En güncel sürümün Assets bölümünden `OzelEgitimHakedisSistemi-Kurulum-0.1.6.exe` dosyasını indirin ve sihirbazı tamamlayın. Ardından programı Başlat menüsündeki **TEHYS** kısayolundan açın. [En güncel GitHub sürümü](https://github.com/m-calimlier/TEHYS/releases/latest)
-Yayımlanan 0.1.6 paketi verilerini masaüstündeki OzelEgitimHakedisSistemi klasöründe tutar. Excel veya ayrıca .NET kurulumu gerekmez. İlk kullanımda resmî belge imzacılarını kendi kurumunuza göre düzenleyin.
+**Windows kurulumu.** En güncel sürümün Assets bölümünden `TEHYS-1.0.3-Setup-win-x64.exe` dosyasını indirin ve sihirbazı tamamlayın. Ardından programı Başlat menüsündeki **TEHYS** kısayolundan açın. [En güncel GitHub sürümü](https://github.com/m-calimlier/TEHYS/releases/latest)
+TEHYS verilerini masaüstündeki TEHYS klasöründe tutar. Kurulum paketi kullanıcı verisi içermez. Excel veya ayrıca .NET kurulumu gerekmez. İlk kullanımda resmî belge imzacılarını kendi kurumunuza göre düzenleyin.
 Hakediş Oluştur içindeki Excel aktarımı, görünen girdi sütunlarının sağına her hattın hesaplanan KDV, tevkifat, damga vergisi, ek kesin teminat, diğer kesintiler, brüt ve net tutarlarını sayısal hücrelerle ekler.
 
 Kurulum dosyasını yeniden üretmek için önce `scripts/Publish-Tehys.ps1`, ardından Inno Setup derleyicisinin yoluyla `scripts/Build-TehysInstaller.ps1 -CompilerPath <ISCC.exe>` çalıştırılır.
