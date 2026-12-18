@@ -94,6 +94,7 @@ public partial class MainWindow
     private void HomeTenderListBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => Workspace.HomeTenderListBox_SelectionChanged(sender, e);
     private void RouteTenderListBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => Workspace.RouteTenderListBox_SelectionChanged(sender, e);
     private void RouteContractorListBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => Workspace.RouteContractorListBox_SelectionChanged(sender, e);
+    private void SelectAllPaymentRoutes_Click(object sender, RoutedEventArgs e) => ProgressRouteComboBox.SelectAll();
     private void ProgressTenderListBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => Workspace.ProgressTenderListBox_SelectionChanged(sender, e);
     private void TenderDate_InvalidInput(object? sender, DatePickerDateValidationErrorEventArgs e) => Workspace.TenderDate_InvalidInput(sender, e);
     private void TenderDate_Changed(object? sender, SelectionChangedEventArgs e) => Workspace.TenderDate_Changed(sender, e);

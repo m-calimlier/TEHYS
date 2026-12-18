@@ -972,7 +972,7 @@ internal sealed class ContractsController
 
     internal void RouteTenderListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_suppressSelectionEvents)
+        if (!ReferenceEquals(e.OriginalSource, RouteTenderListBox) || _suppressSelectionEvents)
             return;
 
         var contract = RouteTenderListBox.SelectedItem as ContractDraftData;
@@ -993,7 +993,7 @@ internal sealed class ContractsController
 
     internal void RouteContractorListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_suppressSelectionEvents)
+        if (!ReferenceEquals(e.OriginalSource, RouteContractorListBox) || _suppressSelectionEvents)
             return;
 
         UpdateRouteListView();
@@ -1007,7 +1007,7 @@ internal sealed class ContractsController
 
     internal void ProgressTenderListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_suppressSelectionEvents || IsArchiveEditing)
+        if (!ReferenceEquals(e.OriginalSource, ProgressTenderListBox) || _suppressSelectionEvents || IsArchiveEditing)
             return;
 
         _lastCalculatedHistoryId = null;

@@ -260,7 +260,7 @@ internal sealed class RecordsController
         var cancel=new Button {Content="Vazgeç",IsCancel=true,Padding=new Thickness(16,7,16,7),Margin=new Thickness(0,0,8,0)};
         var open=new Button {Content="Seçili hatla devam et",IsDefault=true,Padding=new Thickness(16,7,16,7)};
         buttons.Children.Add(cancel);buttons.Children.Add(open);DockPanel.SetDock(buttons,Dock.Bottom);panel.Children.Add(buttons);
-        var list=new ListBox {ItemsSource=members.Select(title).ToArray(),SelectedIndex=0};panel.Children.Add(list);
+        var list=new ListBox {ItemsSource=members.Select(title).ToArray(),SelectedIndex=0, Background=NightTheme.Surface, Foreground=NightTheme.Text};panel.Children.Add(list);
         open.Click+=(_,_)=>{if(list.SelectedIndex>=0)dialog.DialogResult=true;};
         dialog.Content=panel;
         return dialog.ShowDialog()==true?members[list.SelectedIndex]:null;
@@ -549,27 +549,29 @@ internal sealed class RecordsController
     internal void DeleteHistoryButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: HistoryRow row }) return;
-        var item = ChooseHistoryMember(row);
-        if (item is null) return;
+        var payment = GetHistoryItemFromRow(row);
+        if (payment is null) return;
+        var members = GetOutputBatchPayments(payment);
+        var selected = members.Length > 1 ? PickHistoryMembersToDelete(members) : members;
+        if (selected.Count == 0) return;
 
-        var title = item.ProgressPaymentNumber.HasValue
-            ? $"Hakediş No {item.ProgressPaymentNumber.Value}"
-            : "Hakediş Hesaplama";
+        var description = string.Join(", ", selected.Select(item => $"Hat {item.RouteNumber}"));
         var result = NightMessageBox.Show(
-            $"{title} kaydı silinsin mi? Bu işlem geri alınamaz.",
+            $"Seçilen {selected.Count} hakediş kaydı silinsin mi? {description}. Bu işlem geri alınamaz.",
             "Hakediş Kaydını Sil", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (result != MessageBoxResult.Yes) return;
 
-        var index = _progressHistory.IndexOf(item);
+        var indexed = selected.Select(item => (Item: item, Index: _progressHistory.IndexOf(item)))
+            .OrderBy(entry => entry.Index).ToArray();
+        if (indexed.Any(entry => entry.Index < 0)) return;
         var previousEditingHistoryId = _editingHistoryId;
-        if (index < 0) return;
-
-        _progressHistory.RemoveAt(index);
-        if (_editingHistoryId == item.Id) _editingHistoryId = null;
+        foreach (var entry in indexed.Reverse())
+            _progressHistory.RemoveAt(entry.Index);
+        if (selected.Any(item => item.Id == _editingHistoryId)) _editingHistoryId = null;
 
         if (!SavePersistedData())
         {
-            _progressHistory.Insert(index, item);
+            foreach (var entry in indexed) _progressHistory.Insert(entry.Index, entry.Item);
             _editingHistoryId = previousEditingHistoryId;
             RefreshViewsAfterPersistenceRollback();
             CalculationStatusTextBlock.Text =
@@ -578,9 +580,45 @@ internal sealed class RecordsController
         }
 
         RefreshViews(ScreenRegion.History, ScreenRegion.Summary, ScreenRegion.Reports, ScreenRegion.HomeSummary, ScreenRegion.Acceptance);
-        CalculationStatusTextBlock.Text = $"{title} kaydı silindi.";
+        CalculationStatusTextBlock.Text = $"{selected.Count} hakediş kaydı silindi.";
     }
 
+
+    private IReadOnlyList<ProgressPaymentHistoryData> PickHistoryMembersToDelete(
+        IReadOnlyList<ProgressPaymentHistoryData> members)
+    {
+        var dialog = new Window
+        {
+            Title = "Silinecek hatları seç", Owner = View, Width = 630, Height = 380,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = NightTheme.Surface
+        };
+        var panel = new DockPanel { Margin = new Thickness(18) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        panel.Children.Add(buttons);
+        var choices = members.Select(item => new CheckBox
+        {
+            Content = $"Hat {item.RouteNumber} — {item.RouteName}", Foreground = NightTheme.Text,
+            Margin = new Thickness(3, 5, 3, 5)
+        }).ToArray();
+        var list = new StackPanel();
+        foreach (var choice in choices) list.Children.Add(choice);
+        panel.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var cancel = new Button { Content = "Vazgeç", IsCancel = true, Style = (Style)FindResource("SecondaryButton") };
+        var confirm = new Button { Content = "Seçilenleri sil", Style = (Style)FindResource("ModernButton"), IsEnabled = false };
+        foreach (var choice in choices)
+        {
+            choice.Checked += (_, _) => confirm.IsEnabled = true;
+            choice.Unchecked += (_, _) => confirm.IsEnabled = choices.Any(box => box.IsChecked == true);
+        }
+        confirm.Click += (_, _) => dialog.DialogResult = true;
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(confirm);
+        dialog.Content = panel;
+        return dialog.ShowDialog() == true
+            ? members.Where((_, index) => choices[index].IsChecked == true).ToArray()
+            : Array.Empty<ProgressPaymentHistoryData>();
+    }
 
     internal bool _changingRecordsTab;
 

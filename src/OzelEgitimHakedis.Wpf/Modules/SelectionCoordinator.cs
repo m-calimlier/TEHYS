@@ -126,17 +126,15 @@ internal sealed class SelectionCoordinator
 
         UpdateContractorSummary();
         if (contract is not null)
-        {
             UpdateRouteContractorSelector(contract);
-            UpdateOutputRoutesForContract(outputContract);
-            UpdateHomeTenderSummary(homeContract);
-        }
         else
         {
             RouteContractorListBox.ItemsSource = Array.Empty<ContractorDraft>();
             RoutesListBox.ItemsSource = Array.Empty<RouteDraft>();
         }
 
+        UpdateOutputRoutesForContract(outputContract);
+        UpdateHomeTenderSummary(homeContract);
         UpdateProgressContractorAndRoutes(progressContract, preserveSelection: false);
     }
 
