@@ -2277,7 +2277,7 @@ public sealed partial class HakedisCreateHybridUiContractTests
         foreach (var editableHeader in new[]
         {
             "Hattın Adı", "Taşıma Günlük Fiyatı", "Rehber Personel Günlük Fiyat", "Hakediş Gün Sayısı", "Taşıma İskonto", "Taşıma Fiyat Farkı KDV Hariç",
-            "Rehber İş Günü (bu ay)", "Rehber İskonto", "Rehber Personel Fiyat Farkı KDV Hariç",
+            "Rehber Personel Hakediş İş Günü", "Rehber İskonto", "Rehber Personel Fiyat Farkı KDV Hariç",
             "Vergi Borcu", "SGK Borcu", "Denetim Cezası"
         })
         {
