@@ -377,6 +377,11 @@ internal sealed class RoutesController
             errors.Add("Kayıtlı hat farklı taşıma programına taşınamaz; diğer program için yeni hat açın");
             MarkInvalid(RouteTenderListBox);
         }
+        if (routeNumber.Length == 0)
+        {
+            errors.Add("Hat No");
+            MarkInvalid(RouteNumberTextBox);
+        }
         if (string.IsNullOrWhiteSpace(routeName))
         {
             errors.Add("Hat Adı");
@@ -411,19 +416,6 @@ internal sealed class RoutesController
         {
             ShowRouteValidation("Lütfen kırmızı işaretli alanları tamamlayın: " + string.Join(", ", errors) + ".");
             return;
-        }
-
-        if (routeNumber.Length == 0)
-        {
-            var usedNumbers = _routes.Where(route => route.ProgramType == contract!.ProgramType &&
-                string.Equals(route.TenderNumber, contract.TenderNumber, StringComparison.OrdinalIgnoreCase))
-                .Select(route => route.RouteNumber).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var next = 1;
-            do
-            {
-                routeNumber = next.ToString("D2", CultureInfo.InvariantCulture);
-                next++;
-            } while (usedNumbers.Contains(routeNumber) || usedNumbers.Contains((next - 1).ToString(CultureInfo.InvariantCulture)));
         }
 
         if (!TryReadIncrease(contract!, routeDailyPrice, out var increase))

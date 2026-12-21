@@ -16,6 +16,7 @@ public sealed partial class HakedisCreateHybridUiContractTests
     [InlineData("program")]
     [InlineData("missing")]
     [InlineData("date")]
+    [InlineData("number")]
     public void RouteSave_RejectsMismatchedProgramMissingEditAndInvalidDate(string scenario)
     {
         RunOnSta(() =>
@@ -32,6 +33,7 @@ public sealed partial class HakedisCreateHybridUiContractTests
                     selector.ItemsSource = Collection(window, "_contractors"); selector.SelectedItem = wrong;
                 }
                 else if (scenario == "missing") SetField(window, "_editingRoute", CreateRoute("99", "Silinmiş hat", "12345678901"));
+                else if (scenario == "number") Field<TextBox>(window, "RouteNumberTextBox").Clear();
                 else Field<DatePicker>(window, "RouteContractDatePicker").Text = "31.02.2026";
                 Invoke(window, "AddRouteButton_Click", window, new RoutedEventArgs());
                 Assert.Single(Collection(window, "_routes"));
@@ -172,11 +174,39 @@ public sealed partial class HakedisCreateHybridUiContractTests
             Invoke(window, "UpdateRouteListView"); Assert.Equal(2, Field<ItemsControl>(window, "RoutesListBox").Items.Count);
             Field<TextBox>(window, "RouteSearchTextBox").Text = "izmir"; Invoke(window, "UpdateRouteListView");
             Assert.Same(first, Assert.Single(Field<ItemsControl>(window, "RoutesListBox").Items.Cast<object>()));
+            Field<TextBox>(window, "RouteSearchTextBox").Text = "02"; Invoke(window, "UpdateRouteListView");
+            Assert.Same(second, Assert.Single(Field<ItemsControl>(window, "RoutesListBox").Items.Cast<object>()));
+            Field<TextBox>(window, "RouteSearchTextBox").Text = "izmir";
             var firms = Field<ComboBox>(window, "RouteContractorListBox"); var firm = CreateFirm("İkinci firma", "98765432109"); firms.Items.Add(firm); firms.SelectedItem = firm;
             Invoke(window, "UpdateRouteListView"); Assert.Empty(Field<ItemsControl>(window, "RoutesListBox").Items.Cast<object>());
             Field<TextBox>(window, "RouteSearchTextBox").Clear(); Invoke(window, "UpdateRouteListView");
             Assert.Same(second, Assert.Single(Field<ItemsControl>(window, "RoutesListBox").Items.Cast<object>()));
             Assert.Equal("Kaydedilmemiş taslak", Field<TextBox>(window, "RouteNameTextBox").Text);
+        });
+    }
+
+    [Fact]
+    public void PeriodWorkDaysCard_UsesSelectedCalendarAndLeavesPuantajIntact()
+    {
+        RunOnSta(() =>
+        {
+            var window = CreateEditorHarness();
+            var selector = Field<ComboBox>(window, "ProgressPeriodMonthComboBox");
+            var card = Field<TextBlock>(window, "ProgressWorkDaysCardTextBlock");
+            var summary = Field<TextBlock>(window, "ProgressWorkDaysSummaryTextBlock");
+            var workDays = Field<TextBox>(window, "WorkDaysTextBox");
+            selector.SelectionChanged += (sender, args) => Invoke(window, "ProgressPeriodMonthComboBox_SelectionChanged", sender!, args);
+            selector.Items.Add(new ProgressPaymentMonthOption(new DateOnly(2026, 9, 14), new DateOnly(2026, 9, 30)));
+            summary.Text = "17";
+            workDays.Text = "17";
+
+            selector.SelectedIndex = 0;
+            Assert.Equal("13 gün", card.Text);
+            Assert.Equal("17", summary.Text);
+            Assert.Equal("17", workDays.Text);
+
+            selector.SelectedIndex = -1;
+            Assert.Equal("0 gün", card.Text);
         });
     }
 

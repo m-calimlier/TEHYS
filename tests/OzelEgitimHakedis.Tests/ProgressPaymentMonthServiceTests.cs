@@ -6,6 +6,16 @@ namespace OzelEgitimHakedis.Tests;
 public sealed class ProgressPaymentMonthServiceTests
 {
     [Fact]
+    public void CountWeekdays_IncludesBothEndsAndSkipsWeekends()
+    {
+        var start = new DateOnly(2026, 9, 14);
+        Assert.Equal(13, ProgressPaymentMonthService.CountWeekdays(new(start, start.AddDays(16))));
+        Assert.Equal(0, ProgressPaymentMonthService.CountWeekdays(new(start.AddDays(5), start.AddDays(6))));
+        Assert.Equal(1, ProgressPaymentMonthService.CountWeekdays(new(start, start)));
+        Assert.Equal(0, ProgressPaymentMonthService.CountWeekdays(null));
+    }
+
+    [Fact]
     public void SeptemberBeginningMidMonth_ShouldClipPeriodToContractStart()
     {
         var options = ProgressPaymentMonthService.BuildOptions(new DateOnly(2026, 9, 14), new DateOnly(2027, 6, 30));

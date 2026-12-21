@@ -1161,7 +1161,6 @@ internal sealed class PaymentController
                 Sum(c=>c.TransportWithholding),Sum(c=>c.GuideWithholding),_calculationConstants);
             var days=_multiRoutePaymentRows.Sum(r=>r.WorkDays);
             UpdateProgressCalculationDisplay(total,days);
-            ProgressWorkDaysCardTextBlock.Text=days+" gün";
             ProgressCalculationSummaryTextBlock.Text="TASLAK · KAYDEDİLMEDİ";
             HybridSelectionSummaryTextBlock.Text=$"{valid.Length} seçili hat · Taşıma: {FormatMoney(total.ServiceAmount)} · Rehber: {FormatMoney(total.GuideServiceAmount)} · Net: {FormatMoney(total.NetPayable)} · Henüz kaydedilmedi";
         }
@@ -1701,7 +1700,6 @@ internal sealed class PaymentController
         AdditionalGuaranteeResultTextBlock.Text = FormatMoney(0m);
         ManualAdditionalGuaranteeTextBox.Text = FormatMoney(0m);
         ProgressWorkDaysSummaryTextBlock.Text = "0";
-        ProgressWorkDaysCardTextBlock.Text = "0 gün";
         ProgressNetSummaryTextBlock.Text = FormatMoney(0m);
         ProgressCalculationSummaryTextBlock.Text = "HAZIR";
     }
@@ -1867,7 +1865,6 @@ internal sealed class PaymentController
         AdditionalGuaranteeResultTextBlock.Text = FormatMoney(deductions.AdditionalGuarantee);
         ManualAdditionalGuaranteeTextBox.Text = FormatMoney(deductions.AdditionalGuarantee);
         ProgressWorkDaysSummaryTextBlock.Text = batch.Sum(x => x.Input.WorkDays).ToString(CultureInfo.CurrentCulture);
-        ProgressWorkDaysCardTextBlock.Text = ProgressWorkDaysSummaryTextBlock.Text + " gün";
         ProgressNetSummaryTextBlock.Text = FormatMoney(Sum(x => x.NetPayable));
         ProgressCalculationSummaryTextBlock.Text = "TAMAM";
 
@@ -2235,8 +2232,6 @@ internal sealed class PaymentController
             AdditionalGuaranteeResultTextBlock.Text = FormatMoney(result.AdditionalGuarantee);
             ManualAdditionalGuaranteeTextBox.Text = FormatMoney(result.AdditionalGuarantee);
             ProgressWorkDaysSummaryTextBlock.Text = workDays.ToString(CultureInfo.CurrentCulture);
-            ProgressWorkDaysCardTextBlock.Text = ProgressWorkDaysSummaryTextBlock.Text + " gün";
-        ProgressWorkDaysCardTextBlock.Text = workDays.ToString(CultureInfo.CurrentCulture) + " gün";
             ProgressNetSummaryTextBlock.Text = FormatMoney(result.NetPayable);
             ProgressCalculationSummaryTextBlock.Text = "TAMAM";
 
@@ -2497,10 +2492,13 @@ internal sealed class PaymentController
 
     internal void ProgressPeriodMonthComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        var selected = ProgressPeriodMonthComboBox.SelectedItem as ProgressPaymentMonthOption;
+        var weekdays = ProgressPaymentMonthService.CountWeekdays(selected);
+        ProgressWorkDaysCardTextBlock.Text = weekdays.ToString(CultureInfo.CurrentCulture) + " gün";
+
         if (!IsInitialized || _suppressSelectionEvents || _editingHistoryId.HasValue || IsArchiveEditing)
             return;
 
-        var selected = ProgressPeriodMonthComboBox.SelectedItem as ProgressPaymentMonthOption;
         var monthKey = selected?.StartDate.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         var transition = ResolveMonthlyDraftPeriodTransition(_lastSelectedPaymentMonthKey, monthKey);
         if (transition.ResetMonthlyDraft)
@@ -2598,7 +2596,6 @@ internal sealed class PaymentController
         InspectionPenaltyResultTextBlock.Text = FormatMoney(0m);
         AdditionalGuaranteeResultTextBlock.Text = FormatMoney(0m);
         ProgressWorkDaysSummaryTextBlock.Text = "0";
-        ProgressWorkDaysCardTextBlock.Text = "0 gün";
         ProgressNetSummaryTextBlock.Text = FormatMoney(0m);
         ProgressCalculationSummaryTextBlock.Text = "HAZIR";
         CalculationStatusTextBlock.Text = "Yeni ay seçildi. Bu aya ait iş günlerini, fiyat farklarını, iskontoları ve kesintileri yeniden girin.";
