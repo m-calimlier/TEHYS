@@ -79,6 +79,21 @@ public sealed partial class HakedisCreateHybridUiContractTests
         });
     }
 
+    [Theory]
+    [InlineData("HistoryBulkActionsPanel", "History")]
+    [InlineData("ArchiveBulkActionsPanel", "Archive")]
+    public void Records_BulkDeleteActionsAreAvailableWithoutSelectingAGridRow(string actionPanel, string section)
+    {
+        var buttons = NamedElement(LoadMainWindowXaml(), actionPanel).Elements()
+            .Where(element => element.Name.LocalName == "Button" && (string?)element.Attribute("Tag") == section)
+            .Select(element => (string?)element.Attribute("Click"))
+            .Where(handler => handler != "ClearRecordFilters_Click").ToArray();
+        Assert.Collection(buttons,
+            handler => Assert.Equal("DeleteChosenRecords_Click", handler),
+            handler => Assert.Equal("DeletePeriodRecords_Click", handler),
+            handler => Assert.Equal("DeleteAllRecords_Click", handler));
+    }
+
     [Fact]
     public void Records_NavigationMustRemovePlaceholderAndDuplicateEntries()
     {
@@ -188,7 +203,8 @@ public sealed partial class HakedisCreateHybridUiContractTests
                 Assert.True(grid.Columns[2].ActualWidth >= 119, name + " money column collapsed during resizing.");
                 Assert.True(grid.Columns[3].ActualWidth >= (archive ? 99 : 119), name + " final column collapsed during resizing.");
                 var actions = (WrapPanel)layout.FindName(name + "ActionsPanel");
-                foreach (var button in actions.Children.OfType<Button>())
+                var bulkActions = (WrapPanel)layout.FindName(name + "BulkActionsPanel");
+                foreach (var button in actions.Children.OfType<Button>().Concat(bulkActions.Children.OfType<Button>()))
                 {
                     Assert.True(button.IsEnabled);
                     var bounds = button.TransformToAncestor(layout).TransformBounds(new Rect(button.RenderSize));

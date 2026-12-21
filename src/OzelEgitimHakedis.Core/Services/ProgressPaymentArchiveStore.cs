@@ -14,6 +14,7 @@ public sealed class ProgressPaymentArchiveException : Exception
 
 public sealed class ProgressPaymentArchiveStore
 {
+    internal const string DeletedFolderName = "Silinenler";
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -39,7 +40,99 @@ public sealed class ProgressPaymentArchiveStore
             .ToArray();
     }
 
-    public static ProgressPaymentArchive Load(string filePath)
+    public static ProgressPaymentArchive Load(string filePath) => Load(filePath, null);
+
+    public IReadOnlyList<(FileInfo File, ProgressPaymentHistoryData Payment)> ListForDeletion(
+        TransportationProgramType program)
+    {
+        if (!Enum.IsDefined(program))
+            throw new ArgumentOutOfRangeException(nameof(program));
+
+        var files = List();
+        EnsureOrdinaryPath(_folderPath);
+        var candidates = new List<(FileInfo, ProgressPaymentHistoryData)>();
+        foreach (var file in files)
+        {
+            if ((file.Attributes & FileAttributes.ReparsePoint) != 0)
+                continue;
+            try
+            {
+                candidates.Add((file, Load(file.FullName, program).ProgressPayment));
+            }
+            catch (ProgressPaymentArchiveException)
+            {
+                // Unreadable archives and archives without a verified program stay active.
+            }
+        }
+        return candidates;
+    }
+
+    public int MoveToDeleted(TransportationProgramType program, IEnumerable<string> paths)
+    {
+        if (!Enum.IsDefined(program))
+            throw new ArgumentOutOfRangeException(nameof(program));
+
+        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_folderPath));
+        var selected = paths.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).ToArray();
+        if (selected.Length == 0)
+            return 0;
+
+        EnsureOrdinaryPath(folder);
+        foreach (var source in selected)
+        {
+            if (!string.Equals(Path.GetDirectoryName(source), folder, StringComparison.Ordinal) ||
+                !IsArchiveFile(source))
+                throw new ProgressPaymentArchiveException("Yalnızca etkin arşiv dosyaları taşınabilir.");
+            EnsureOrdinaryPath(source);
+            _ = Load(source, program);
+        }
+
+        var deleted = Path.Combine(folder, DeletedFolderName);
+        Directory.CreateDirectory(deleted);
+        EnsureOrdinaryPath(deleted);
+        var moved = new List<(string Source, string Destination)>();
+        try
+        {
+            foreach (var source in selected)
+            {
+                EnsureOrdinaryPath(source);
+                _ = Load(source, program);
+                var name = Path.GetFileName(source);
+                var destination = Path.Combine(deleted, name);
+                if (Path.Exists(destination))
+                    destination = Path.Combine(deleted, Guid.NewGuid().ToString("N"), name);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Move(source, destination);
+                moved.Add((source, destination));
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ProgressPaymentArchiveException)
+        {
+            var rollbackErrors = new List<Exception>();
+            foreach (var (source, destination) in moved.AsEnumerable().Reverse())
+            {
+                try { File.Move(destination, source); }
+                catch (Exception rollbackError) when (rollbackError is IOException or UnauthorizedAccessException)
+                {
+                    rollbackErrors.Add(rollbackError);
+                }
+            }
+            if (rollbackErrors.Count > 0)
+                throw new ProgressPaymentArchiveException(
+                    $"Bazı arşivler eski konumuna dönemedi. {deleted} klasörünü kontrol edin.",
+                    new AggregateException(rollbackErrors.Prepend(error)));
+            throw;
+        }
+        return moved.Count;
+    }
+
+    private static void EnsureOrdinaryPath(string path)
+    {
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Bağlantılı arşiv yolları taşınamaz.");
+    }
+
+    private static ProgressPaymentArchive Load(string filePath, TransportationProgramType? deletionProgram)
     {
         try
         {
@@ -56,6 +149,12 @@ public sealed class ProgressPaymentArchiveStore
 
             if (archive.Contract is null || archive.Contractor is null || archive.Route is null || archive.ProgressPayment is null)
                 throw new ProgressPaymentArchiveException("Arşiv gerekli snapshot alanlarını içermiyor.");
+
+            if (archive.ProgressPayment.Input is null || archive.ProgressPayment.Calculation is null ||
+                archive.PreviousPayments?.Any(payment => payment is null) == true)
+                throw new ProgressPaymentArchiveException("Arşiv gerekli hakediş alanlarını içermiyor.");
+            if (deletionProgram is { } program && !HasExplicitPaymentProgram(json, program))
+                throw new ProgressPaymentArchiveException("Arşivin eğitim türü doğrulanamadı.");
 
             ValidateArchiveIdentity(archive);
             archive = CompleteMissingArchiveIdentity(archive);
@@ -79,6 +178,24 @@ public sealed class ProgressPaymentArchiveStore
         {
             throw new ProgressPaymentArchiveException("Arşiv dosyasına erişim izni yok.", ex);
         }
+    }
+
+    private static bool HasExplicitPaymentProgram(string json, TransportationProgramType program)
+    {
+        using var document = JsonDocument.Parse(json);
+        var value = document.RootElement;
+        foreach (var field in new[] { "ProgressPayment", "Input", "ProgramType" })
+        {
+            if (value.ValueKind != JsonValueKind.Object)
+                return false;
+            var matches = value.EnumerateObject()
+                .Where(property => string.Equals(property.Name, field, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length != 1)
+                return false;
+            value = matches[0].Value;
+        }
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var rawProgram) &&
+            rawProgram == (int)program;
     }
 
     public static string SaveRevision(string sourcePath, ProgressPaymentArchive archive)

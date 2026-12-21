@@ -18,7 +18,8 @@ public sealed record ProgressPaymentInput(
     TransportationProgramType ProgramType = TransportationProgramType.SpecialEducation,
     IReadOnlyList<PaymentRatePeriod>? TransportPeriods = null,
     IReadOnlyList<PaymentRatePeriod>? GuidePeriods = null,
-    bool HasPeriodChanges = false, DeductionBreakdown? DeductionAdjustments = null, RouteIncrease? Increase = null)
+    bool HasPeriodChanges = false, DeductionBreakdown? DeductionAdjustments = null, RouteIncrease? Increase = null,
+    PaymentCentAdjustments? CentAdjustments = null, AdditionalDeductions? AdditionalDeductions = null)
 {
     public bool IncludeVat => !IsVatExempt;
 }

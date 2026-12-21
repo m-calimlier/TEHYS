@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using OzelEgitimHakedis.Core.Models;
 using OzelEgitimHakedis.Core.Services;
 using Xunit;
@@ -7,6 +8,70 @@ namespace OzelEgitimHakedis.Tests;
 
 public sealed class ProgressPaymentArchiveStoreTests
 {
+    [Fact]
+    public void MoveToDeleted_ReturnsOnlyArchivesWithExplicitMatchingProgram()
+    {
+        using var temp = new TempDirectory();
+        var store = new ProgressPaymentArchiveStore(temp.Path);
+        var archive = CreateArchive(1);
+        var special = store.Save(archive);
+        var basic = store.Save(archive with
+        {
+            ProgressPayment = archive.ProgressPayment with
+            {
+                Input = archive.ProgressPayment.Input with { ProgramType = TransportationProgramType.BasicOrSecondary }
+            }
+        });
+        var legacy = Path.Combine(temp.Path, "OEHS_legacy_v01.json");
+        var unknown = Path.Combine(temp.Path, "OEHS_unknown_v01.json");
+        var unreadable = Path.Combine(temp.Path, "OEHS_broken_v01.json");
+        var json = JsonNode.Parse(File.ReadAllText(special))!;
+        json["ProgressPayment"]!["Input"]!.AsObject().Remove("ProgramType");
+        File.WriteAllText(legacy, json.ToJsonString());
+        json["ProgressPayment"]!["Input"]!["ProgramType"] = 42;
+        File.WriteAllText(unknown, json.ToJsonString());
+        File.WriteAllText(unreadable, "{bad");
+
+        var program = TransportationProgramType.SpecialEducation;
+        Assert.Equal(special, Assert.Single(store.ListForDeletion(program)).File.FullName);
+        Assert.Equal(basic, Assert.Single(store.ListForDeletion(TransportationProgramType.BasicOrSecondary)).File.FullName);
+        foreach (var outsideScope in new[] { basic, legacy, unknown, unreadable })
+        {
+            Assert.Throws<ProgressPaymentArchiveException>(() => store.MoveToDeleted(program, new[] { special, outsideScope }));
+            Assert.True(File.Exists(special));
+            Assert.True(File.Exists(outsideScope));
+        }
+
+        var deletedFolder = Directory.CreateDirectory(Path.Combine(temp.Path, "Silinenler")).FullName;
+        var collision = Path.Combine(deletedFolder, Path.GetFileName(special));
+        File.WriteAllText(collision, "older contents");
+        var expected = File.ReadAllText(special);
+        Assert.Equal(1, store.MoveToDeleted(program, new[] { special }));
+        Assert.Equal(4, store.List().Count);
+        Assert.Equal("older contents", File.ReadAllText(collision));
+        var moved = Assert.Single(Directory.EnumerateFiles(deletedFolder, "*.json", SearchOption.AllDirectories)
+            .Where(path => path != collision));
+        Assert.Equal(expected, File.ReadAllText(moved));
+    }
+
+    [Fact]
+    public void MoveToDeleted_RestoresEarlierArchivesWhenLaterMoveFails()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        using var temp = new TempDirectory();
+        var store = new ProgressPaymentArchiveStore(temp.Path);
+        var first = store.Save(CreateArchive(1));
+        var second = store.Save(CreateArchive(1));
+        using var locked = File.Open(second, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        Assert.ThrowsAny<IOException>(() =>
+            store.MoveToDeleted(TransportationProgramType.SpecialEducation, new[] { first, second }));
+        Assert.True(File.Exists(first));
+        Assert.True(File.Exists(second));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(temp.Path, "Silinenler"), "*", SearchOption.AllDirectories));
+    }
+
     private static readonly string[] DocumentNames =
     {
         "Hakediş Raporu",

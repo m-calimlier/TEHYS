@@ -1,4 +1,4 @@
-﻿param([string]$Version = '1.0.3')
+﻿param([string]$Version = '1.0.4')
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'GeÃ§erli sÃ¼rÃ¼m girin.' }
 $repoRoot = Split-Path -Parent $PSScriptRoot

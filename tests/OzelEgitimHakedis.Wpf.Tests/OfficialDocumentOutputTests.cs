@@ -20,6 +20,89 @@ namespace OzelEgitimHakedis.Wpf.Tests;
 
 public sealed partial class OfficialDocumentOutputTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void JuneDocuments_PrintSnapshotExtensionAndIncreasesOnce(bool combined)
+    {
+        RunOnSta(() =>
+        {
+            var approvalDate = new DateOnly(2027, 6, 15);
+            var baseEnd = new DateOnly(2027, 6, 18);
+            var sharedEnd = new DateOnly(2027, 6, 24);
+            var latestEnd = new DateOnly(2027, 6, 28);
+            var legacyIncrease = new RouteIncrease(approvalDate, "ARTIS-01", 110m, 1250m, approvalDate);
+            var original = CreatePayment(new ProgressPaymentInput(1, 100, 0, 0, 100000, true, 0, 0, 0,
+                Increase: legacyIncrease)) with
+            {
+                PeriodDate = new DateOnly(2027, 6, 1),
+                ContractStartDate = new DateOnly(2026, 9, 1),
+                ContractEndDate = baseEnd,
+                BatchId = Guid.NewGuid(),
+                Extension = combined ? new ContractExtension(approvalDate, "UZATMA-01", 4, sharedEnd) : null
+            };
+            var extension = new RouteServiceChange(RouteServiceChangeKind.TimeExtension, baseEnd.AddDays(1),
+                sharedEnd, 0, 0, 0, 0, approvalDate, "UZATMA-01", 0, 4);
+            var transportIncrease = new RouteServiceChange(RouteServiceChangeKind.WorkIncrease, approvalDate,
+                null, 110, 0, 0, 0, approvalDate, "ARTIS-01", 1250, SeparatePriceType: true);
+            var first = original with { RouteChanges = new[] { extension, transportIncrease } };
+            var second = original with
+            {
+                Id = Guid.NewGuid(), RouteNumber = "02", RouteName = "Hat 02",
+                Input = original.Input with { Increase = null },
+                RouteChanges = new[]
+                {
+                    extension,
+                    extension with { StartDate = sharedEnd.AddDays(1), EndDate = latestEnd, ApprovalNumber = "UZATMA-02" },
+                    new RouteServiceChange(RouteServiceChangeKind.GuideWorkIncrease, approvalDate, null, 0, 50, 0, 0,
+                        approvalDate, "ARTIS-02", 525.25m)
+                }
+            };
+            var data = OehsApplicationData.Empty with
+            {
+                Routes = new[]
+                {
+                    new RouteData("01", "Hat 01", 100, TenderNumber: "IHALE-01", ContractNumber: "SOZ-01",
+                        ContractorTaxOrIdentityNumber: "12345678901"),
+                    new RouteData("02", "Hat 02", 100, TenderNumber: "IHALE-01", ContractNumber: "SOZ-01",
+                        ContractorTaxOrIdentityNumber: "12345678901")
+                },
+                ProgressPayments = combined ? new[] { first, second } : new[] { first }
+            };
+            var context = Assert.IsType<OehsOfficialDocumentContext>(OfficialDocumentContextBuilder.BuildCombined(
+                data, first, OehsOfficialDocumentSignatories.Defaults, latestEnd));
+            Assert.Single(context.GetExtensions(), item => item.ApprovalNumber == "UZATMA-01");
+            Assert.Single(context.GetIncreases(), item => item.ApprovalNumber == "ARTIS-01");
+
+            var temporary = Directory.CreateTempSubdirectory("tehys-june-docs-");
+            try
+            {
+                var path = Path.Combine(temporary.FullName, "June.pdf");
+                PdfVectorWriter.Save(OehsOfficialDocumentFactory.BuildCombined(context), path);
+                using var pdf = UglyToad.PdfPig.PdfDocument.Open(path);
+                Assert.Equal(4, pdf.NumberOfPages);
+                var service = WithoutWhitespace(pdf.GetPage(2).Text);
+                var acceptance = WithoutWhitespace(pdf.GetPage(3).Text);
+                var expectedEnd = combined ? "28.06.2027" : "24.06.2027";
+                Assert.Contains("01.06.2027/" + expectedEnd, acceptance, StringComparison.Ordinal);
+                Assert.Contains(expectedEnd, service, StringComparison.Ordinal);
+                Assert.Contains("4işgünü", service, StringComparison.Ordinal);
+                Assert.Contains("UZATMA-01", acceptance, StringComparison.Ordinal);
+                Assert.Contains("ARTIS-01", service, StringComparison.Ordinal);
+                Assert.Contains(combined ? "1.775,25" : "1.250,00", service, StringComparison.Ordinal);
+                if (combined)
+                {
+                    Assert.Contains("UZATMA-02", acceptance, StringComparison.Ordinal);
+                    Assert.Contains("Hat02·", acceptance, StringComparison.Ordinal);
+                    Assert.Contains("UZATMA-02", service, StringComparison.Ordinal);
+                    Assert.Contains("(Hat02)", service, StringComparison.Ordinal);
+                    Assert.Contains("ARTIS-02", service, StringComparison.Ordinal);
+                }
+            }
+            finally { temporary.Delete(recursive: true); }
+        });
+    }
+
     [Fact]
     public void OfficialPdf_ShouldOmitIknAndInternalContractIdFromServiceAndAcceptanceForms()
     {

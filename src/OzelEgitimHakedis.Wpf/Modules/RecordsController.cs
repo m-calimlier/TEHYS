@@ -556,8 +556,108 @@ internal sealed class RecordsController
         if (selected.Count == 0) return;
 
         var description = string.Join(", ", selected.Select(item => $"Hat {item.RouteNumber}"));
+        DeleteHistory(selected, $"Seçilen {selected.Count} hakediş kaydı silinsin mi? {description}.");
+    }
+
+    internal void DeleteRecords_Click(object sender, bool all = false, bool byPeriod = false)
+    {
+        if (sender is not Button { Tag: string section } || section is not ("History" or "Archive"))
+            return;
+        if (!Enum.TryParse<TransportationProgramType>(Choice(RecordsProgramComboBox), out var program) ||
+            !Enum.IsDefined(program))
+        {
+            NightMessageBox.Show("Önce eğitim türünü seçin.", "Kayıtları sil");
+            return;
+        }
+
+        var history = section == "History";
+        var programName = (RecordsProgramComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? program.ToString();
+        var title = history ? "Hakediş kayıtlarını sil" : "Arşiv revizyonlarını sil";
+        var payments = history
+            ? _progressHistory.Where(payment => payment.Input?.ProgramType == program).ToArray()
+            : Array.Empty<ProgressPaymentHistoryData>();
+        var records = new List<RecordDeletionItem>();
+        try
+        {
+            if (history)
+            {
+                records.AddRange(payments.Select((payment, index) => new RecordDeletionItem(
+                    index.ToString(CultureInfo.InvariantCulture), payment.PeriodDate,
+                    DescribeDeletionItem(payment, payment.RouteName))));
+            }
+            else
+            {
+                records.AddRange(_archiveStore.ListForDeletion(program).Select(item => new RecordDeletionItem(
+                    item.File.FullName, item.Payment.PeriodDate, DescribeDeletionItem(item.Payment, item.File.Name))));
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            NightMessageBox.Show($"Arşiv listesi okunamadı. {error.Message}", title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (byPeriod)
+            records.RemoveAll(item => !item.Period.HasValue);
+        if (records.Count == 0)
+        {
+            NightMessageBox.Show(byPeriod ? "Dönemi belirlenebilen kayıt bulunamadı." :
+                "Bu eğitim türünde silinebilir kayıt bulunamadı.", title);
+            return;
+        }
+
+        string[] keys;
+        if (all)
+        {
+            keys = records.Select(item => item.Key).ToArray();
+        }
+        else
+        {
+            var month = ((history ? HistoryMonthFilter : ArchiveMonthFilter).SelectedItem as ProgressPaymentMonthOption)?.PeriodDate;
+            var dialog = new RecordDeletionWindow($"{title} — {programName}", records, byPeriod, month) { Owner = View };
+            if (dialog.ShowDialog() != true)
+                return;
+            keys = dialog.SelectedKeys;
+        }
+
+        var scope = all ? $"{programName} için tüm dönemlerdeki" : $"{programName} için seçilen";
+        if (history)
+        {
+            var selected = keys.Select(key => payments[int.Parse(key, CultureInfo.InvariantCulture)]).ToArray();
+            DeleteHistory(selected, $"{scope} {selected.Length} hakediş kaydı silinsin mi?");
+            return;
+        }
+
+        var editing = _editingArchiveSourcePath is { } path && keys.Contains(path, StringComparer.OrdinalIgnoreCase);
+        var warning = editing ? " Açık arşiv düzeltmesi kapatılacak." : string.Empty;
+        if (NightMessageBox.Show(
+            $"{scope} {keys.Length} arşiv revizyonu Silinenler klasörüne taşınsın mı?{warning}",
+            title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            var count = _archiveStore.MoveToDeleted(program, keys);
+            if (editing)
+                ClearArchiveCorrectionState();
+            RefreshViews(ScreenRegion.History, ScreenRegion.Archives);
+            ArchiveStatusTextBlock.Text = $"{count} arşiv revizyonu Silinenler klasörüne taşındı.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ProgressPaymentArchiveException)
+        {
+            RefreshViews(ScreenRegion.History, ScreenRegion.Archives);
+            NightMessageBox.Show($"Arşiv işlemi tamamlanamadı. {error.Message}", title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static string DescribeDeletionItem(ProgressPaymentHistoryData payment, string? detail) =>
+        $"{payment.PeriodDate?.ToString("MM.yyyy", CultureInfo.InvariantCulture) ?? "Dönem belirsiz"} · {payment.TenderNumber} · " +
+        $"{payment.ContractorName} · Hat {payment.RouteNumber} · No {payment.ProgressPaymentNumber} · {detail}";
+
+    private void DeleteHistory(IReadOnlyList<ProgressPaymentHistoryData> selected, string confirmation)
+    {
         var result = NightMessageBox.Show(
-            $"Seçilen {selected.Count} hakediş kaydı silinsin mi? {description}. Bu işlem geri alınamaz.",
+            $"{confirmation} Bu işlem geri alınamaz.",
             "Hakediş Kaydını Sil", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (result != MessageBoxResult.Yes) return;
 
@@ -576,11 +676,15 @@ internal sealed class RecordsController
             RefreshViewsAfterPersistenceRollback();
             CalculationStatusTextBlock.Text =
                 "Hakediş silinmedi: disk kaydı başarısız oldu; kayıt tekrar listeye alındı.";
+            HistoryOperationStatusTextBlock.Visibility = Visibility.Visible;
+            HistoryOperationStatusTextBlock.Text = CalculationStatusTextBlock.Text;
             return;
         }
 
         RefreshViews(ScreenRegion.History, ScreenRegion.Summary, ScreenRegion.Reports, ScreenRegion.HomeSummary, ScreenRegion.Acceptance);
         CalculationStatusTextBlock.Text = $"{selected.Count} hakediş kaydı silindi.";
+        HistoryOperationStatusTextBlock.Visibility = Visibility.Visible;
+        HistoryOperationStatusTextBlock.Text = CalculationStatusTextBlock.Text;
     }
 
 

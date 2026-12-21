@@ -6,6 +6,40 @@ using Xunit;
 namespace OzelEgitimHakedis.Tests;
 public sealed class OehsBackupTests
 {
+    [Fact]
+    public void FullBackup_PreservesUnreadablePreviouslyDeletedArchivesDuringRestore()
+    {
+        var root = Directory.CreateTempSubdirectory("oehs-deleted-archives-");
+        try
+        {
+            var data = Path.Combine(root.FullName, "data");
+            var outputs = Path.Combine(root.FullName, "outputs");
+            var archiveFolder = Path.Combine(outputs, "Arsiv", "Hakedisler");
+            var deleted = Path.Combine(archiveFolder, "Silinenler");
+            Directory.CreateDirectory(deleted);
+            var oldArchive = Path.Combine(deleted, "legacy_OEHS_archived_v01.json");
+            var previousBytes = new byte[] { 123, 0, 255 };
+            File.WriteAllBytes(oldArchive, previousBytes);
+
+            var service = new OehsBackupService(data, outputs);
+            var package = Path.Combine(root.FullName, "backup.zip");
+            service.Create(package);
+            var summary = OehsBackupService.Inspect(package);
+            Assert.Equal(1, summary.FileCount);
+            Assert.Equal(0, summary.ArchiveCount);
+
+            File.WriteAllText(oldArchive, "{current");
+            var recovery = service.Restore(package);
+            Assert.Equal(previousBytes, File.ReadAllBytes(oldArchive));
+            using var recoveryZip = ZipFile.OpenRead(recovery);
+            using var reader = new StreamReader(recoveryZip.GetEntry(
+                "outputs/Arsiv/Hakedisler/Silinenler/legacy_OEHS_archived_v01.json")!.Open());
+            Assert.Equal("{current", reader.ReadToEnd());
+            Assert.Empty(new ProgressPaymentArchiveStore(archiveFolder).List());
+        }
+        finally { root.Delete(true); }
+    }
+
     [Fact] public void Backup_RejectsSemanticallyInvalidCalculationRates()
     {
         var root=Directory.CreateTempSubdirectory("oehs-invalid-rates-");

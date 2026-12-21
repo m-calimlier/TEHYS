@@ -86,10 +86,12 @@ internal static partial class OehsOfficialDocumentFactory
             AddRule(page, tx + (colWidths[i] - underlineWidth) / 2, y + 39, underlineWidth, 0.65);
             tx += colWidths[i];
         }
-        var increases = c.Increases ?? Array.Empty<RouteIncrease>();
-        var approvalText = increases.Count == 0 ? "...................." : string.Join(", ", increases
-            .Select(item => $"{item.ApprovalDate:dd.MM.yyyy}-{item.ApprovalNumber}").Distinct());
-        var annualIncrease = increases.Sum(item => item.AnnualIncrease);
+        var increases = c.GetIncreases();
+        var approvals = increases
+            .Where(item => item.ApprovalDate.HasValue || !string.IsNullOrWhiteSpace(item.ApprovalNumber))
+            .Select(item => $"{FormatDate(item.ApprovalDate)}-{item.ApprovalNumber}").Distinct().ToArray();
+        var approvalText = approvals.Length == 0 ? "...................." : string.Join(", ", approvals);
+        var annualIncrease = increases.Sum(item => item.Amount);
         y += 42;
         for (var row = 0; row < 6; row++)
         {
@@ -121,24 +123,29 @@ internal static partial class OehsOfficialDocumentFactory
             tx += extensionWidths[i];
         }
         y += 28;
-        for (var row = 0; row < 4; row++)
+        var extensions = c.GetExtensions();
+        var extensionRows = Math.Max(4, extensions.Count);
+        var extensionRowHeight = 96d / extensionRows;
+        for (var row = 0; row < extensionRows; row++)
         {
             tx = x;
             for (var col = 0; col < extensionWidths.Length; col++)
             {
-                var value = row == 0 && c.Extension is { } extension
+                var value = row < extensions.Count
                     ? col switch
                     {
-                        0 => FormatDate(extension.ApprovalDate),
-                        1 => extension.ApprovalNumber,
-                        2 => $"{extension.WorkDays} iş günü",
-                        _ => FormatDate(extension.ApprovedEndDate)
+                        0 => FormatDate(extensions[row].ApprovalDate),
+                        1 => extensions[row].ApprovalNumber,
+                        2 => extensions[row].Routes.Length == 0
+                            ? FormatExtensionWorkDays(extensions[row])
+                            : $"{FormatExtensionWorkDays(extensions[row])} (Hat {extensions[row].Routes})",
+                        _ => FormatDate(extensions[row].EndDate)
                     }
                     : ".................";
-                AddText(page, value, tx, y, extensionWidths[col], 24, 11.4, false, TextAlignment.Center);
+                AddText(page, value, tx, y, extensionWidths[col], extensionRowHeight, 11.4, false, TextAlignment.Center);
                 tx += extensionWidths[col];
             }
-            y += 24;
+            y += extensionRowHeight;
         }
 
         AddOuterFrame(page,x,extensionsTop,w,y-extensionsTop);
@@ -148,5 +155,8 @@ internal static partial class OehsOfficialDocumentFactory
             nameOffset: 35, roleOffset: 52, dateOffset: 103, directorOffset: 138, titleOffset: 154, footerY: 1070, footerX: x);
         return page;
     }
+
+    private static string FormatExtensionWorkDays(OfficialExtensionDecision extension) =>
+        extension.WorkDays is { } days ? $"{days.ToString(Turkish)} iş günü" : "-";
 
 }

@@ -21,7 +21,12 @@ internal static class OehsCombinedDocumentContext
             GuideNetAmount=Sum(c=>c.GuideNetAmount),TransportVat=Sum(c=>c.TransportVat),GuideVat=Sum(c=>c.GuideVat),
             TransportWithholding=Sum(c=>c.TransportWithholding),GuideWithholding=Sum(c=>c.GuideWithholding),
             Deductions=new(Ded(d=>d.Withholding),Ded(d=>d.StampTax),Ded(d=>d.TaxDebt),Ded(d=>d.InspectionPenalty),
-                Ded(d=>d.SocialSecurityDebt),Ded(d=>d.MinimumWageSupport),Ded(d=>d.AdditionalGuarantee))
+                Ded(d=>d.SocialSecurityDebt),Ded(d=>d.MinimumWageSupport),Ded(d=>d.AdditionalGuarantee),
+                Ded(d=>d.RoundingAdjustment),Ded(d=>d.IncomeTax),Ded(d=>d.AdministrationRent),Ded(d=>d.DelayPenalty),
+                Ded(d=>d.AdvanceRecovery),Ded(d=>d.EnforcementDebt),Ded(d=>d.OtherDeductions)),
+            CentAdjustments=contexts.Select(c=>c.Calculation.CentAdjustments).FirstOrDefault(a=>a is not null),
+            IncomeTaxRate=contexts.Select(c=>c.Calculation.IncomeTaxRate).Distinct().Count()==1
+                ? first.Calculation.IncomeTaxRate : 0m
         };
         var name=string.Join(" - ",contexts.Select(c=>StripSuffix(string.IsNullOrWhiteSpace(c.RouteName)?c.WorkName:c.RouteName)))+" Hattı Taşıma İşi";
         var reportDeductions = contexts.Sum(c => ProgressPaymentReportService.CalculateReportTotalDeductions(
@@ -30,12 +35,21 @@ internal static class OehsCombinedDocumentContext
         {
             WorkName=name,RouteName=name,RouteNumber=string.Join("+",contexts.Select(c=>c.RouteNumber)),IsCombined=true,
             Calculation=calculation,ContractAmount=contexts.Sum(c=>c.ContractAmount),
-            Increases=contexts.SelectMany(c=>c.Increases ?? Array.Empty<RouteIncrease>()).ToArray(),
+            CombinedExtensions=contexts.SelectMany(c=>c.GetExtensions().Select(extension=>(Context:c, Extension:extension)))
+                .GroupBy(entry=>entry.Extension with {Routes=""})
+                .Select(group=>group.Key with
+                {
+                    Routes=group.Select(entry=>entry.Context.RouteNumber).Distinct().Count()==contexts.Count
+                        ? "" : string.Join(", ",group.Select(entry=>entry.Context.RouteNumber).Distinct())
+                })
+                .OrderBy(extension=>extension.EndDate).ToArray(),
+            CombinedIncreases=contexts.SelectMany(c=>c.GetIncreases()).ToArray(),
             ReportStampTax=contexts.Sum(c=>ProgressPaymentReportService.CalculateReportStampTax(c.Calculation,c.ProgramType,RawDifference(c))),
             ReportDeductions=reportDeductions,
             Payments=contexts.SelectMany(c=>c.Payments).DistinctBy(p=>p.Id).ToArray(),
             ReportNetPayable=ProgressPaymentReportService.SubtractDisplayedDeductions(
-                contexts.Sum(c => c.ReportTotals.CurrentTotal) + calculation.Vat, reportDeductions),
+                contexts.Sum(c => ProgressPaymentReportService.CalculateReportGross(c.Calculation, c.ReportTotals.CurrentTotal)),
+                reportDeductions),
             PreviousDeduction=contexts.Sum(c=>c.PreviousDeduction),
             ReportTotals=new(contexts.Sum(c=>c.ReportTotals.CumulativeServiceAmount),contexts.Sum(c=>c.ReportTotals.CumulativePriceDifference),
                 contexts.Sum(c=>c.ReportTotals.CumulativeTotal),contexts.Sum(c=>c.ReportTotals.PreviousTotal),contexts.Sum(c=>c.ReportTotals.CurrentTotal))

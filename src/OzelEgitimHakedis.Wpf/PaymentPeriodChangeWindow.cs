@@ -38,6 +38,7 @@ internal sealed class PaymentPeriodChangeWindow : Window
     private readonly ProgressPaymentInput _original;
     private readonly ProgressPaymentMonthOption _period;
     private readonly ProgressPaymentCalculationConstants _constants;
+    private readonly IReadOnlyList<RouteServiceChangeService.RateSegment> _transportRates, _guideRates;
     private readonly TextBlock _error = new() { Foreground=Brushes.OrangeRed,TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,8,0,8) };
     private readonly TextBlock _transportTotal = new(), _guideTotal = new();
     private readonly List<DataGrid> _grids = new();
@@ -46,16 +47,22 @@ internal sealed class PaymentPeriodChangeWindow : Window
     public ProgressPaymentInput? ResultInput { get; private set; }
 
     public PaymentPeriodChangeWindow(ProgressPaymentInput input, ProgressPaymentMonthOption period, string routeTitle,
-        ProgressPaymentCalculationConstants? constants = null)
+        ProgressPaymentCalculationConstants? constants = null,
+        IReadOnlyList<RouteServiceChangeService.RateSegment>? transportRates = null,
+        IReadOnlyList<RouteServiceChangeService.RateSegment>? guideRates = null)
     {
         _original=input; _period=period; _constants=constants??ProgressPaymentCalculationConstants.Defaults;
-        Title="Dönem içi değişiklik — "+routeTitle; Width=920; Height=710; MinWidth=650; MinHeight=480;
+        _transportRates = transportRates ?? Array.Empty<RouteServiceChangeService.RateSegment>();
+        _guideRates = guideRates ?? Array.Empty<RouteServiceChangeService.RateSegment>();
+        var approvedSplit = _transportRates.Count > 1 || _guideRates.Count > 1;
+        Title=(approvedSplit ? "İş artışı bilgisi — " : "Dönem içi değişiklik — ")+routeTitle;
+        Width=920; Height=710; MinWidth=650; MinHeight=480;
         MaxHeight=Math.Max(480,SystemParameters.WorkArea.Height-40); MaxWidth=Math.Max(650,SystemParameters.WorkArea.Width-40);
         WindowStartupLocation=WindowStartupLocation.CenterOwner; Background=new SolidColorBrush(Color.FromRgb(8,35,59));
         Foreground=Brushes.White; FontFamily=new FontFamily("Segoe UI"); FontSize=13;
-        Load(TransportRows,input.TransportPeriods,input.WorkDays,input.DailyPrice,input.PriceDifference);
+        Load(TransportRows,input.TransportPeriods,input.WorkDays,input.DailyPrice,input.PriceDifference,_transportRates);
         if(input.ProgramType==TransportationProgramType.SpecialEducation)
-            Load(GuideRows,input.GuidePeriods,input.GuideWorkDays,input.GuideDailyPrice,input.GuidePriceDifference);
+            Load(GuideRows,input.GuidePeriods,input.GuideWorkDays,input.GuideDailyPrice,input.GuidePriceDifference,_guideRates);
         var root=new DockPanel();
         var footer=new StackPanel(); DockPanel.SetDock(footer,Dock.Bottom);
         footer.Children.Add(_error);
@@ -70,19 +77,33 @@ internal sealed class PaymentPeriodChangeWindow : Window
         body.Children.Add(new TextBlock { Text=routeTitle,FontSize=19,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap });
         body.Children.Add(new TextBlock { Text=period.DisplayText,Margin=new Thickness(0,4,0,8) });
         body.Children.Add(new TextBlock { Text="Her fiyat bölümü için gerçek çalışma gününü, günlük fiyatı ve fiyat farkını girin. İndirim ve diğer kesintiler ana hakedişte bir kez uygulanır. Sonraki aylara yalnız son günlük fiyat önerilir.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(0,0,0,12) });
-        body.Children.Add(Section("TAŞIMA",TransportRows,_transportTotal));
-        if(input.ProgramType==TransportationProgramType.SpecialEducation) body.Children.Add(Section("REHBER PERSONEL",GuideRows,_guideTotal));
+        body.Children.Add(Section("TAŞIMA",TransportRows,_transportTotal,_transportRates.Count > 1));
+        if(input.ProgramType==TransportationProgramType.SpecialEducation) body.Children.Add(Section("REHBER PERSONEL",GuideRows,_guideTotal,_guideRates.Count > 1));
         root.Children.Add(new ScrollViewer { Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto });
         Content=new Border { Background=Background, Padding=new Thickness(18), Child=root };
         RefreshTotals();
     }
 
-    private static void Load(ObservableCollection<PaymentPeriodEntry> rows,IReadOnlyList<PaymentRatePeriod>? parts,decimal days,decimal price,decimal difference)
+    private static void Load(ObservableCollection<PaymentPeriodEntry> rows, IReadOnlyList<PaymentRatePeriod>? parts,
+        decimal days, decimal price, decimal difference, IReadOnlyList<RouteServiceChangeService.RateSegment> rates)
     {
+        if (rates.Count > 1)
+        {
+            var existing = parts is not null && parts.Count == rates.Count &&
+                parts.Select(part => part.DailyPrice).SequenceEqual(rates.Select(rate => rate.Price));
+            for (var index = 0; index < rates.Count; index++)
+            {
+                var rate = rates[index];
+                rows.Add(new(existing ? parts![index].WorkDays : 0, rate.Price,
+                    existing ? parts![index].PriceDifference : index == rates.Count - 1 ? difference : 0,
+                    $"{rate.Label} · en çok {rate.Capacity} gün"));
+            }
+            return;
+        }
         foreach(var p in parts ?? new[]{new PaymentRatePeriod(days,price,difference)})
             rows.Add(new(p.WorkDays,p.DailyPrice,p.PriceDifference,p.Description));
     }
-    private StackPanel Section(string title,ObservableCollection<PaymentPeriodEntry> rows,TextBlock total)
+    private StackPanel Section(string title,ObservableCollection<PaymentPeriodEntry> rows,TextBlock total,bool approvedSplit)
     {
         var panel=new StackPanel { Margin=new Thickness(0,0,0,16) };
         panel.Children.Add(new TextBlock { Text=title,Foreground=Brushes.Gold,FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,6) });
@@ -91,10 +112,10 @@ internal sealed class PaymentPeriodChangeWindow : Window
         void Column(string header,string path,double width,bool readOnly=false) => grid.Columns.Add(new DataGridTextColumn
         { Header=header,Binding=new Binding(path){Mode=readOnly?BindingMode.OneWay:BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged},Width=width,IsReadOnly=readOnly });
         Column("Gün",nameof(PaymentPeriodEntry.DaysText),90);
-        Column("Günlük fiyat (TL)",nameof(PaymentPeriodEntry.DailyPriceText),140);
+        Column("Günlük fiyat (TL)",nameof(PaymentPeriodEntry.DailyPriceText),140,approvedSplit);
         Column("Fiyat farkı (KDV hariç)",nameof(PaymentPeriodEntry.PriceDifferenceText),165);
         Column("Hizmet tutarı",nameof(PaymentPeriodEntry.AmountText),135,true);
-        Column("Açıklama (isteğe bağlı)",nameof(PaymentPeriodEntry.Description),215);
+        Column(approvedSplit ? "Onaylı fiyat aralığı" : "Açıklama (isteğe bağlı)",nameof(PaymentPeriodEntry.Description),215,approvedSplit);
         panel.Children.Add(grid); _grids.Add(grid);
         var actions=new WrapPanel { Margin=new Thickness(0,7,0,6) };
         void ActionButton(string text,Action action)
@@ -113,7 +134,8 @@ internal sealed class PaymentPeriodChangeWindow : Window
             if(!Read(rows,out var parts)) return;
             rows.Clear();rows.Add(new(parts.Sum(p=>p.WorkDays),parts[^1].DailyPrice,parts.Sum(p=>p.PriceDifference)));
         });
-        panel.Children.Add(actions); total.Foreground=Brushes.LightSteelBlue; total.TextWrapping=TextWrapping.Wrap; panel.Children.Add(total);
+        if (!approvedSplit) panel.Children.Add(actions);
+        total.Foreground=Brushes.LightSteelBlue; total.TextWrapping=TextWrapping.Wrap; panel.Children.Add(total);
         void Observe(PaymentPeriodEntry row) => row.PropertyChanged+=EntryChanged;
         foreach(var row in rows) Observe(row);
         rows.CollectionChanged+=(_,e)=> {if(e.NewItems is not null)foreach(PaymentPeriodEntry row in e.NewItems)Observe(row);RefreshTotals();};
@@ -148,7 +170,9 @@ internal sealed class PaymentPeriodChangeWindow : Window
         try
         {
             var result=PaymentRatePeriodService.Apply(_original,transport,_original.ProgramType==TransportationProgramType.SpecialEducation?guide:null);
-            var error=ProgressPaymentMonthService.GetCalendarCapacityError(_period,result.WorkDays,result.GuideWorkDays);
+            var error=ProgressPaymentMonthService.GetCalendarCapacityError(_period,result.WorkDays,result.GuideWorkDays)
+                ?? RouteServiceChangeService.ValidateRates(_transportRates, transport, result.WorkDays, "Taşıma")
+                ?? RouteServiceChangeService.ValidateRates(_guideRates, guide, result.GuideWorkDays, "Rehber personel");
             if(error is not null){_error.Text=error;return false;}
             _=ProgressPaymentCalculator.Calculate(result,_constants);
             ResultInput=result;_error.Text="";return true;

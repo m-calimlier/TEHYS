@@ -168,7 +168,8 @@ public static class ProgressPaymentReportService
         // D11 is the current calculation-sheet K value. Do not add raw I again:
         // K already includes I. This is distinct from the Special Education
         // calculation-sheet stamp-tax formula, which is returned unchanged.
-        if (programType != TransportationProgramType.BasicOrSecondary)
+        if (programType != TransportationProgramType.BasicOrSecondary ||
+            calculation.Deductions.AdvanceRecovery > 0m || calculation.CentAdjustments is not null)
             return calculation.StampTax;
 
         var reportBase = calculation.TransportNetAmount;
@@ -198,12 +199,15 @@ public static class ProgressPaymentReportService
 
         // Both report templates calculate D28 from report totals and separately
         // round gross and deductions. This can differ from raw W4/AG4 by one kuruş.
-        var reportGross = reportTotals.CurrentTotal + current.Calculation.Vat;
+        var reportGross = CalculateReportGross(current.Calculation, reportTotals.CurrentTotal);
         var reportDeductions = CalculateReportTotalDeductions(
             current.Calculation,
             current.Input.ProgramType);
         return SubtractDisplayedDeductions(reportGross, reportDeductions);
     }
+
+    public static decimal CalculateReportGross(ProgressPaymentCalculation calculation, decimal currentTotal) =>
+        calculation.CentAdjustments is not null ? calculation.GrossAmount : currentTotal + calculation.Vat;
 
     public static decimal SubtractDisplayedDeductions(decimal gross, decimal deductions) =>
         decimal.Round(gross, 2, MidpointRounding.AwayFromZero)

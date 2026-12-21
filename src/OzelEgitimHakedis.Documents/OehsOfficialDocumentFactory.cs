@@ -41,7 +41,41 @@ internal sealed record OehsOfficialDocumentContext(
     decimal? RawTransportPriceDifference = null,
     decimal? ReportStampTax = null,
     decimal? ReportDeductions = null,
-    ContractExtension? Extension = null, IReadOnlyList<RouteIncrease>? Increases = null);
+    ContractExtension? Extension = null,
+    IReadOnlyList<RouteIncrease>? Increases = null,
+    IReadOnlyList<RouteServiceChange>? RouteChanges = null,
+    IReadOnlyList<OfficialExtensionDecision>? CombinedExtensions = null,
+    IReadOnlyList<OfficialIncreaseDecision>? CombinedIncreases = null)
+{
+    internal IReadOnlyList<OfficialExtensionDecision> GetExtensions() =>
+        CombinedExtensions ?? RouteServiceChangeService.Extensions(Extension, RouteChanges)
+            .Select(change => new OfficialExtensionDecision(change.ApprovalDate, change.ApprovalNumber,
+                change.ApprovedWorkDays, change.EndDate!.Value))
+            .Distinct().ToArray();
+
+    internal IReadOnlyList<OfficialIncreaseDecision> GetIncreases()
+    {
+        if (CombinedIncreases is not null)
+            return CombinedIncreases;
+
+        var changes = (RouteChanges ?? Array.Empty<RouteServiceChange>())
+            .Where(change => change.Kind is RouteServiceChangeKind.WorkIncrease or RouteServiceChangeKind.GuideWorkIncrease)
+            .Distinct().ToArray();
+        var current = changes.Select(change => new OfficialIncreaseDecision(
+            change.ApprovalDate, change.ApprovalNumber, change.AdditionalAmount));
+        var legacy = (Increases ?? Array.Empty<RouteIncrease>())
+            .Where(increase => !changes.Any(change => change.Kind == RouteServiceChangeKind.WorkIncrease
+                && change.StartDate == increase.EffectiveDate))
+            .Select(increase => new OfficialIncreaseDecision(
+                increase.ApprovalDate, increase.ApprovalNumber, increase.AnnualIncrease));
+        return current.Concat(legacy).ToArray();
+    }
+}
+
+internal sealed record OfficialExtensionDecision(
+    DateOnly? ApprovalDate, string ApprovalNumber, decimal? WorkDays, DateOnly EndDate, string Routes = "");
+
+internal sealed record OfficialIncreaseDecision(DateOnly? ApprovalDate, string ApprovalNumber, decimal Amount);
 
 internal enum OehsOfficialDocumentKind
 {

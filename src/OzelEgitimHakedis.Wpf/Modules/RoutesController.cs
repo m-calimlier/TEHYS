@@ -436,7 +436,8 @@ internal sealed class RoutesController
             contract.ContractNumber,
             contract.ProgramType,
             routeContractAmount,
-            DateOnly.FromDateTime(RouteContractDatePicker.SelectedDate!.Value)) { Increase = increase };
+            DateOnly.FromDateTime(RouteContractDatePicker.SelectedDate!.Value))
+            { Increase = increase, ServiceChanges = _editingRoute?.ServiceChanges };
 
         var duplicate = _routes.FirstOrDefault(x =>
             x.ProgramType == proposed.ProgramType &&
@@ -885,6 +886,31 @@ internal void ResetRoutePresentation()
     internal void ClearArchivedRouteInputs() { _editingRoute=null;RouteNumberTextBox.Clear();RouteNameTextBox.Clear();RouteGuideDailyPriceTextBox.Clear();ClearRouteValidationVisuals();
 RouteStatusTextBlock.Text="Arşiv hattı güncellendi; giriş alanları temizlendi."; }
     internal IEnumerable<string?> ReadOpenDefinitionFields()=>new[]{RouteNumberTextBox.Text,RouteNameTextBox.Text};
+
+    internal void RouteServiceChanges_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: RouteDraft route } || IsArchiveEditing || _editingRoute is not null)
+            return;
+        var index = _routes.IndexOf(route);
+        var contract = FindContract(route.TenderNumber, route.ContractNumber, route.ProgramType);
+        if (index < 0 || contract is null) return;
+
+        var dialog = new RouteServiceChangesWindow(ToRouteData(route), contract) { Owner = View };
+        if (dialog.ShowDialog() != true) return;
+
+        _routes[index] = route with { ServiceChanges = dialog.Result };
+        if (!SavePersistedData())
+        {
+            _routes[index] = route;
+            RefreshViewsAfterPersistenceRollback();
+            return;
+        }
+
+        _notifications.Publish(WorkspaceChange.RouteCommitted);
+        RefreshRoutePanelList();
+        UpdateProgressContractorAndRoutes(ProgressTenderListBox.SelectedItem as ContractDraftData);
+        RouteStatusTextBlock.Text = $"Hat {route.RouteNumber}: iş artışı ve süre uzatımı kayıtları kaydedildi.";
+    }
 
     private void FillIncrease(RouteIncrease? increase)
     {

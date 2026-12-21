@@ -92,6 +92,7 @@ internal static class OfficialDocumentContextBuilder
             ContractWorkDays: duration,
             Extension: latest.Extension,
             Increases: latest.Input.Increase is { } increase ? new[] { increase } : null,
+            RouteChanges: latest.RouteChanges,
             PeriodDate: latest.PeriodDate,
             ProgressPaymentNumber: latest.ProgressPaymentNumber,
             Calculation: latest.Calculation,

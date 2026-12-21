@@ -7,6 +7,42 @@ namespace OzelEgitimHakedis.Tests;
 public sealed class OehsApplicationDataStoreTests
 {
     [Fact]
+    public void ExistingRateAndExtensionSurviveSavingAlongsideNewRouteChanges()
+    {
+        using var temp = new TempDirectory();
+        var file = Path.Combine(temp.Path, "oehs-data.json");
+        const string legacy = """
+            {
+              "Contract": {
+                "TenderNumber": "1", "ContractNumber": "2", "WorkName": "Taşıma", "ContractorName": "Firma",
+                "ContractAmount": 1000, "StartDate": "2026-05-01", "EndDate": "2026-06-30", "VatExempt": true,
+                "Extension": { "ApprovalDate": "2026-06-27", "ApprovalNumber": "EXT", "WorkDays": 5, "ApprovedEndDate": "2026-07-05" }
+              },
+              "Routes": [{ "RouteNumber": "01", "Name": "Hat", "DailyPrice": 100, "TenderNumber": "1", "ContractNumber": "2",
+                "Increase": { "ApprovalDate": "2026-06-01", "ApprovalNumber": "ART", "DailyPrice": 125, "AnnualIncrease": 150, "EffectiveDate": "2026-06-07" }
+              }],
+              "Contractors": []
+            }
+            """;
+        File.WriteAllText(file, legacy);
+        var store = new OehsApplicationDataStore(file);
+        var loaded = store.Load();
+        var route = Assert.Single(loaded.Routes);
+        Assert.Equal("ART", route.Increase!.ApprovalNumber);
+        Assert.Equal("EXT", loaded.Contract!.Extension!.ApprovalNumber);
+
+        var next = new RouteServiceChange(RouteServiceChangeKind.WorkIncrease, new DateOnly(2026, 7, 2), null,
+            150, 0, 0, 0, new DateOnly(2026, 7, 1), "ART2", 200, SeparatePriceType: true);
+        store.Save(loaded with { Routes = new[] { route with { ServiceChanges = new[] { next } } } });
+        var output = store.Load();
+        var updatedRoute = Assert.Single(output.Routes);
+        Assert.Equal(route.Increase, updatedRoute.Increase);
+        Assert.Equal(loaded.Contract.Extension, output.Contract!.Extension);
+        Assert.Equal(next, Assert.Single(updatedRoute.ServiceChanges!));
+        Assert.Equal(2, RouteServiceChangeService.Snapshot(updatedRoute, new DateOnly(2026, 7, 5)).Count);
+        Assert.Equal(legacy, File.ReadAllText(file + ".bak"));
+    }
+    [Fact]
     public void Save_ShouldCreateBackupOfPreviousVersion()
     {
         using var temp = new TempDirectory();

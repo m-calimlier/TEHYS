@@ -55,7 +55,7 @@ internal static partial class OehsOfficialDocumentFactory
             ("D", "Bir Önceki Hakedişlerin Toplam Tutarı", c.ReportTotals.PreviousTotal, White, 28),
             ("E", "Bu Hakedişin Tutarı ( C - D )", c.ReportTotals.CurrentTotal, White, 28),
             ("F", BuildVatRateLabel(c.Calculation, c.ProgramType), c.Calculation.Vat, White, 28),
-            ("G", "Tahakkuk Tutarı", c.ReportTotals.CurrentTotal + c.Calculation.Vat, ReportTotalGray, 32)
+            ("G", "Tahakkuk Tutarı", ProgressPaymentReportService.CalculateReportGross(c.Calculation, c.ReportTotals.CurrentTotal), ReportTotalGray, 32)
         };
         foreach (var row in summaryRows)
         {
@@ -67,21 +67,26 @@ internal static partial class OehsOfficialDocumentFactory
             y += row.Height;
         }
 
-        var deductions = new (string Key, string Label, decimal Value, double Height)[]
+        var breakdown = c.Calculation.Deductions;
+        var deductions = new List<(string Key, string Label, decimal Value, double Height)>
         {
-            ("a)", "Gelir / Kurumlar Vergisi ( E x % .. )", 0m, 28),
+            ("a)", c.Calculation.IncomeTaxRate > 0m
+                ? $"Gelir / Kurumlar Vergisi (%{(100m * c.Calculation.IncomeTaxRate).ToString("0.####", Turkish)})"
+                : "Gelir / Kurumlar Vergisi ( E x % .. )", breakdown.IncomeTax, 28),
             ("b)", BuildStampTaxLabel(c.Calculation), c.ReportStampTax ?? ProgressPaymentReportService.CalculateReportStampTax(c.Calculation, c.ProgramType, rawTransportPriceDifference), 28),
             ("c)", BuildWithholdingLabel(c.Calculation, c.ProgramType), c.Calculation.Withholding, 28),
             ("d)", "Sosyal Sigortalar Kurumu Kesintisi", c.Calculation.Deductions.SocialSecurityDebt, 28),
-            ("e)", "İdare Makinesi Kiraları", 0m, 28),
-            ("f)", "Gecikme Cezası", 0m, 28),
-            ("g)", "Avans Mahsubu", 0m, 28),
+            ("e)", "İdare Makinesi Kiraları", breakdown.AdministrationRent, 28),
+            ("f)", "Gecikme Cezası", breakdown.DelayPenalty, 28),
+            ("g)", "Avans Mahsubu", breakdown.AdvanceRecovery, 28),
             ("h)", "Bu Hakedişle Ödenen Fiyat Farkı\nTeminat Kesintisi", c.Calculation.AdditionalGuarantee, 32),
             ("ı)", "Vergi Borcu", c.Calculation.Deductions.TaxDebt, 28),
-            ("j)", "İcra Borcu", 0m, 28),
-            ("k)", "Ceza ve Diğer Kesintiler", c.Calculation.Deductions.InspectionPenalty, 28),
+            ("j)", "İcra Borcu", breakdown.EnforcementDebt, 28),
+            ("k)", "Ceza ve Diğer Kesintiler", breakdown.InspectionPenalty + breakdown.OtherDeductions, 28),
             ("l)", "Asgari Ücret Destek Tutarı Kesintisi", c.Calculation.Deductions.MinimumWageSupport, 28)
         };
+        if (breakdown.RoundingAdjustment != 0m)
+            deductions.Add(("m)", "Kuruş Düzeltmesi", breakdown.RoundingAdjustment, 22));
         var deductionsHeight = deductions.Sum(d => d.Height);
         // Keep the section title vertically oriented and centered in the merged left cell.
         AddCell(page, "", x, y, 165, deductionsHeight, 9, false, TextAlignment.Center, White, new Thickness(0));

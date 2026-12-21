@@ -77,6 +77,18 @@ public sealed class ProgressPaymentCalculator
                 "Kesinti ve denetim cezası tutarları negatif olamaz.");
         }
 
+        var extra = input.AdditionalDeductions ?? new();
+        if (extra.IncomeTaxRate is < 0m or > 1m || extra.VatWithholdingShare is < 0m or > 1m ||
+            extra.AdministrationRent < 0m || extra.DelayPenalty < 0m || extra.AdvanceRecovery < 0m ||
+            extra.EnforcementDebt < 0m || extra.OtherDeductions < 0m)
+            throw new ArgumentOutOfRangeException(nameof(input), "Ek kesintiler negatif olamaz. Oranlar %0–100 arasında olmalıdır.");
+        if (extra.VatWithholdingShare is decimal share)
+            constants = constants with
+            {
+                TransportWithholdingShare = share,
+                GuideWithholdingShare = input.ProgramType == TransportationProgramType.BasicOrSecondary ? 0m : share
+            };
+
         // Nihai XLSM'nin Hesaplama sayfasındaki zincir, ara hücrelerde
         // gösterilen bir ROUND işlemi bulunmadığı sürece tam decimal hassasiyetinde
         // korunur. UI ve resmi çıktılar görüntüleme aşamasında iki ondalık gösterir.
@@ -138,6 +150,8 @@ public sealed class ProgressPaymentCalculator
         // Hesaplama sayfası kaynak formülü negatif değerleri aynen korur.
         // Temel Eğitim raporundaki D15 için negatif matrahın sıfırlanması ayrı rapor formülüdür.
         var stampTax = transportStampTax + guideStampTax;
+        if (extra.AdvanceRecovery > 0m)
+            stampTax = Math.Max(0m, totalAmount - extra.AdvanceRecovery) * constants.StampTaxRate;
 
         // Onaylanan kaynak davranışı: yeni yüklenen XLSM formülleri esas alınır.
         // Temel Eğitim: Hesaplama Bilgileri!T4 = I4*6/100; I4, input.PriceDifference alanıdır.
@@ -153,30 +167,18 @@ public sealed class ProgressPaymentCalculator
         var stampTaxAdjustment = adjustments?.StampTax ?? 0m;
         withholding += withholdingAdjustment;
         stampTax += stampTaxAdjustment;
+        if (extra.AdvanceRecovery > 0m)
+            stampTax = Math.Max(0m, stampTax);
         additionalGuarantee += adjustments?.AdditionalGuarantee ?? 0m;
         var taxDebt = input.TaxDebt + (adjustments?.TaxDebt ?? 0m);
         var inspectionPenalty = input.InspectionPenalty + (adjustments?.InspectionPenalty ?? 0m);
         var socialSecurityDebt = input.SocialSecurityDebt + (adjustments?.SocialSecurityDebt ?? 0m);
         var support = input.MinimumWageSupport + (adjustments?.MinimumWageSupport ?? 0m);
 
-        // Excel AE = M+V+Y+Z+AA+AB+AC+AD.
-        var totalDeductions =
-            withholding
-            + taxDebt
-            + inspectionPenalty
-            + socialSecurityDebt
-            + support
-            + additionalGuarantee
-            + stampTax;
-
         // Excel AF = O+X; AG = AF-AE.
         var transportGrossAmount = transportNetAmount + transportVat;
         var guideGrossAmount = guideNetAmount + guideVat;
         var grossAmount = transportGrossAmount + guideGrossAmount;
-
-        // Hesaplama sayfası neti: W = O - V / AG = AF - AE.
-        // Hakediş Raporu D28 ayrı bir hücre zinciridir ve rapor servisinde hesaplanır.
-        var netPayable = grossAmount - totalDeductions;
 
         var deductions = new DeductionBreakdown(
             withholding,
@@ -185,20 +187,41 @@ public sealed class ProgressPaymentCalculator
             inspectionPenalty,
             socialSecurityDebt,
             support,
-            additionalGuarantee);
+            additionalGuarantee,
+            IncomeTax: Math.Max(0m, totalAmount) * extra.IncomeTaxRate,
+            AdministrationRent: extra.AdministrationRent,
+            DelayPenalty: extra.DelayPenalty,
+            AdvanceRecovery: extra.AdvanceRecovery,
+            EnforcementDebt: extra.EnforcementDebt,
+            OtherDeductions: extra.OtherDeductions);
+
+        if (input.CentAdjustments is { } cents)
+        {
+            var roundedNet = Round(grossAmount - deductions.Total);
+            var roundedGross = Round(grossAmount);
+            var roundedDeductions = AdjustDeductions(deductions, new());
+            var adjusted = AdjustDeductions(deductions, cents) with
+            {
+                RoundingAdjustment = roundedGross - roundedDeductions.Total - roundedNet - cents.NetRounding
+            };
+            grossAmount = ApplyCent(grossAmount, cents.Gross);
+            if (roundedNet >= 0m && grossAmount - adjusted.Total < 0m)
+                throw new ArgumentException("Kuruş düzeltmesi hattın net tutarını negatife düşüremez.", nameof(input));
+            deductions = adjusted;
+        }
 
         return new ProgressPaymentCalculation(
             transportServiceAmount,
             transportPriceDifference,
             totalAmount,
             vat,
-            withholding,
-            invoiceAmountAfterWithholding + withholdingAdjustment,
-            stampTax,
+            deductions.Withholding,
+            invoiceAmountAfterWithholding + deductions.Withholding - transportWithholding - guideWithholding,
+            deductions.StampTax,
             grossAmount,
-            totalDeductions,
-            netPayable,
-            additionalGuarantee,
+            deductions.Total,
+            grossAmount - deductions.Total,
+            deductions.AdditionalGuarantee,
             deductions,
             guideServiceAmount,
             guidePriceDifference,
@@ -208,6 +231,47 @@ public sealed class ProgressPaymentCalculator
             guideVat,
             transportWithholding,
             guideWithholding,
-            AppliedConstants: constants, StampTaxAdjustment: stampTaxAdjustment);
+            AppliedConstants: constants, StampTaxAdjustment: stampTaxAdjustment)
+        {
+            CentAdjustments = input.CentAdjustments,
+            IncomeTaxRate = extra.IncomeTaxRate
+        };
     }
+
+    private static DeductionBreakdown AdjustDeductions(DeductionBreakdown deductions, PaymentCentAdjustments cents)
+    {
+        ValidateCent(cents.NetRounding);
+        return new(
+            ApplyCent(deductions.Withholding, cents.Withholding),
+            ApplyCent(deductions.StampTax, cents.StampTax),
+            ApplyCent(deductions.TaxDebt, cents.TaxDebt),
+            ApplyCent(deductions.InspectionPenalty, cents.InspectionPenalty),
+            ApplyCent(deductions.SocialSecurityDebt, cents.SocialSecurityDebt),
+            ApplyCent(deductions.MinimumWageSupport, cents.MinimumWageSupport),
+            ApplyCent(deductions.AdditionalGuarantee, cents.AdditionalGuarantee),
+            IncomeTax: ApplyCent(deductions.IncomeTax, cents.IncomeTax),
+            AdministrationRent: ApplyCent(deductions.AdministrationRent, cents.AdministrationRent),
+            DelayPenalty: ApplyCent(deductions.DelayPenalty, cents.DelayPenalty),
+            AdvanceRecovery: ApplyCent(deductions.AdvanceRecovery, cents.AdvanceRecovery),
+            EnforcementDebt: ApplyCent(deductions.EnforcementDebt, cents.EnforcementDebt),
+            OtherDeductions: ApplyCent(deductions.OtherDeductions, cents.OtherDeductions));
+    }
+
+    private static decimal ApplyCent(decimal amount, decimal cent)
+    {
+        ValidateCent(cent);
+        var baseline = Round(amount);
+        var corrected = baseline + cent;
+        if (corrected < Math.Min(0m, baseline))
+            throw new ArgumentException("Kuruş düzeltmesi bir tutarı negatife düşüremez veya negatif tutarı azaltamaz.");
+        return corrected;
+    }
+
+    private static void ValidateCent(decimal cent)
+    {
+        if (cent is <= -1m or >= 1m || Round(cent) != cent)
+            throw new ArgumentException("Kuruş düzeltmeleri bir liradan küçük ve en fazla iki ondalıklı olmalıdır.");
+    }
+
+    private static decimal Round(decimal amount) => decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
 }

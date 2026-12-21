@@ -29,6 +29,10 @@ public sealed class OehsBackupService
     private static bool IsInside(string root, string path) => Path.GetFullPath(path).StartsWith(
         Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsDeletedArchiveContent(string entryName) => entryName.StartsWith(
+        $"outputs/Arsiv/Hakedisler/{ProgressPaymentArchiveStore.DeletedFolderName}/",
+        StringComparison.OrdinalIgnoreCase);
+
     public void Create(string packagePath)
     {
         packagePath = Path.GetFullPath(packagePath);
@@ -40,8 +44,9 @@ public sealed class OehsBackupService
         if (Directory.Exists(_outputs)) foreach(var path in Directory.EnumerateFiles(_outputs,"*",SearchOption.AllDirectories))
         {
             var relative = Path.GetRelativePath(_outputs,path).Replace('\\','/');
-            if (relative.Split('/').Any(p=>p.StartsWith(".oehs-pdf-staging-",StringComparison.OrdinalIgnoreCase)) ||
-                Path.GetExtension(path) is ".tmp" or ".pending" or ".bak" or ".rollback") continue;
+            if (!IsDeletedArchiveContent("outputs/" + relative) &&
+                (relative.Split('/').Any(p=>p.StartsWith(".oehs-pdf-staging-",StringComparison.OrdinalIgnoreCase)) ||
+                Path.GetExtension(path) is ".tmp" or ".pending" or ".bak" or ".rollback")) continue;
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new IOException("Bağlantılı dosya yedeklenemez.");
             files.Add("outputs/"+relative,path);
         }
@@ -112,7 +117,9 @@ public sealed class OehsBackupService
                     while((length=source.Read(buffer))>0) {copied+=length;if(copied>MaxBytes) throw new InvalidDataException("Açılan paket çok büyük.");destination.Write(buffer,0,length);}
                 }
                 if(OutputEvidenceStore.FileHash(target)!=pair.Value) throw new InvalidDataException("Yedek dosya özeti uyuşmuyor.");
-                if(pair.Key.EndsWith(".json",StringComparison.OrdinalIgnoreCase))
+                // Older builds could move unreadable archives here. Preserve their bytes
+                // and verify their manifest hashes without treating them as live archives.
+                if(pair.Key.EndsWith(".json",StringComparison.OrdinalIgnoreCase) && !IsDeletedArchiveContent(pair.Key))
                 {
                     using var json=JsonDocument.Parse(File.ReadAllText(target));
                     if(pair.Key is "data/oehs-special-education.json" or "data/oehs-basic-secondary.json")

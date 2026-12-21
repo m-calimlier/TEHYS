@@ -24,8 +24,10 @@ public sealed class ApprovedPaymentChangesTests
     {
         var increase = new RouteIncrease(new DateOnly(2026, 11, 1), "1", 120m, 1000m, new DateOnly(2026, 11, 16));
         var input = new ProgressPaymentInput(12m, 100m, 0m, 0m, 2000m, true, 0m, 0m, 0m, Increase: increase);
+        var route = new RouteData("1", "", 100m, Increase: increase);
         var november = new ProgressPaymentMonthOption(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30));
-        Assert.False(PaymentCreationWorkflow.TryApplyIncrease(input, 100m, november, out _));
+        var changes = RouteServiceChangeService.Snapshot(route, november.EndDate);
+        Assert.NotNull(RouteServiceChangeService.ApplyRates(input, route, november, changes, out _));
 
         var split = input with
         {
@@ -33,11 +35,57 @@ public sealed class ApprovedPaymentChangesTests
             DailyPrice = 120m,
             HasPeriodChanges = true
         };
-        Assert.True(PaymentCreationWorkflow.TryApplyIncrease(split, 100m, november, out var prepared));
+        Assert.Null(RouteServiceChangeService.ApplyRates(split, route, november, changes, out var prepared));
         Assert.Equal(1340m, ProgressPaymentCalculator.Calculate(prepared).ServiceAmount);
 
         var december = new ProgressPaymentMonthOption(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
-        Assert.True(PaymentCreationWorkflow.TryApplyIncrease(input, 100m, december, out prepared));
+        Assert.Null(RouteServiceChangeService.ApplyRates(input, route, december, changes, out prepared));
         Assert.Equal(1440m, ProgressPaymentCalculator.Calculate(prepared).ServiceAmount);
+    }
+
+    [Fact]
+    public void BatchRejectsDaysOutsideApprovedRateAndUsesOnlyTheExtendedRoutes()
+    {
+        var archive = ArchiveProgressEditorContextTests.CreateArchive();
+        var start = new DateOnly(2026, 6, 1);
+        var end = new DateOnly(2026, 6, 30);
+        var extendedEnd = new DateOnly(2026, 7, 12);
+        var contract = archive.Contract with { StartDate = start, EndDate = end };
+        var extension = new RouteServiceChange(RouteServiceChangeKind.TimeExtension, end.AddDays(1), extendedEnd,
+            0, 0, 0, 0, new DateOnly(2026, 6, 25), "EXT", 0, 8);
+        var increase = new RouteServiceChange(RouteServiceChangeKind.WorkIncrease, new DateOnly(2026, 7, 8), null,
+            140, 0, 0, 0, new DateOnly(2026, 7, 1), "ART", 1000, SeparatePriceType: true);
+        var guide = new RouteServiceChange(RouteServiceChangeKind.GuideWorkIncrease, new DateOnly(2026, 7, 10), null,
+            0, 65, 0, 0, new DateOnly(2026, 7, 1), "REH", 200, SeparatePriceType: true);
+        var route = archive.Route with
+        {
+            TenderNumber = contract.TenderNumber, ContractNumber = contract.ContractNumber,
+            ContractorTaxOrIdentityNumber = archive.Contractor.TaxOrIdentityNumber,
+            DailyPrice = 100, GuideDailyPrice = 50, ServiceChanges = new[] { extension, increase, guide }
+        };
+        var other = route with { RouteNumber = "02", ServiceChanges = null };
+        var data = new OehsApplicationData(contract, new[] { route, other }, new[] { archive.Contractor },
+            Array.Empty<ProgressPaymentHistoryData>(), new[] { contract });
+        var raw = archive.ProgressPayment.Input with { WorkDays = 8, DailyPrice = 100, GuideWorkDays = 5, GuideDailyPrice = 50 };
+        var guides = new[] { new PaymentRatePeriod(3, 50), new PaymentRatePeriod(2, 65) };
+        var invalid = PaymentRatePeriodService.Apply(raw,
+            new[] { new PaymentRatePeriod(1, 100), new PaymentRatePeriod(7, 140) }, guides);
+        var valid = PaymentRatePeriodService.Apply(raw,
+            new[] { new PaymentRatePeriod(5, 100), new PaymentRatePeriod(3, 140) }, guides);
+
+        PreparedPayments Prepare(params PaymentRouteRequest[] requests) => PaymentCreationWorkflow.PrepareBatch(data,
+            contract, requests, new DateOnly(2026, 7, 31), ProgressPaymentCalculationConstants.Defaults, new DateTime(2026, 7, 31));
+        PaymentRouteRequest For(RouteData item, ProgressPaymentInput input) => new(item, archive.Contractor.Name, input);
+
+        Assert.Contains(Prepare(For(route, invalid)).Errors, error => error.Contains("en fazla 5 gün", StringComparison.Ordinal));
+        Assert.Empty(Prepare(For(route, valid), For(other, valid)).Payments);
+        var prepared = Prepare(For(route, valid));
+        Assert.Empty(prepared.Errors);
+        var payment = Assert.Single(prepared.Payments);
+        Assert.Equal(extendedEnd, payment.PeriodDate);
+        Assert.Equal(920m, payment.Calculation.ServiceAmount);
+        Assert.Equal(280m, payment.Calculation.GuideServiceAmount);
+        Assert.Equal(3, payment.RouteChanges!.Count);
+        Assert.Equal(extension, Assert.Single(RouteServiceChangeService.Snapshot(route, end)));
     }
 }

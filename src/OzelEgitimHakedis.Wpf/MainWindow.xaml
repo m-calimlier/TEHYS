@@ -860,7 +860,9 @@
                                             <TextBlock Text="İŞLEMLER" Foreground="{StaticResource Gold500Brush}" FontSize="11.5" FontWeight="Bold"/>
                                             <TextBlock Text="Girdi ve hesap özetini kontrol ettikten sonra işlemi seçin." Style="{StaticResource CardSubtitle}" Margin="0,3,0,6"/>
                                             <WrapPanel>
-                                                <Button Content="Kuruş düzeltmesi" Click="DeductionAdjustments_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"/>
+                                                <Button Content="Ek kesintiler" Click="AdditionalDeductions_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"/>
+                                                <Button Content="Kuruş düzeltmesi" Click="CentCorrection_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"/>
+                                                <Button Content="Kesinti düzeltmesi (eski)" Click="DeductionAdjustments_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"/>
                                                 <Button Content="Dönem içi değişiklik" Click="HybridPeriodChange_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" ToolTip="Seçili hattın taşıma ve rehber gün, fiyat ve fiyat farkı bölümlerini düzenleyin."/>
                                                 <Button x:Name="CalculateProgressButton" Content="HAKEDİŞ HESAPLA/KAYDET" ToolTip="Hesaplama ile seçili hatların hakedişleri doğrulanır ve başarılıysa kayıt oluşturulur. Önizleme için canlı taslak netlerini inceleyin." Click="CalculateProgressButton_Click" Style="{StaticResource ModernButton}" MinWidth="245" Margin="0,0,8,6"/>
                                                 <Button x:Name="CancelProgressEditButton" Content="DÜZENLEME İPTAL" Click="CancelProgressEditButton_Click" Style="{StaticResource SecondaryButton}" MinWidth="170" Margin="0,0,8,6" Visibility="Collapsed"/>
@@ -947,6 +949,7 @@
                     </StackPanel>
                     <WrapPanel Grid.Column="1" VerticalAlignment="Center">
                         <Button Content="DÜZENLE" Tag="{Binding}" Click="EditRouteButton_Click" Style="{StaticResource SecondaryButton}" Height="34" MinWidth="90" Margin="0,0,6,4"/>
+                        <Button Content="Artış ve uzatım" Tag="{Binding}" Click="RouteServiceChanges_Click" Style="{StaticResource SecondaryButton}" Height="34" Margin="0,0,6,4"/>
                         <Button Content="SİL" Tag="{Binding}" Click="RemoveRouteButton_Click" Style="{StaticResource SecondaryButton}" Height="34" MinWidth="55" Margin="0,0,0,4"/>
                     </WrapPanel>
                 </Grid></Border>
@@ -1057,7 +1060,12 @@
                 <StackPanel Width="170" Margin="0,0,8,6"><TextBlock Text="Firma" Foreground="#C5D7E7"/><TextBox x:Name="HistoryFirmFilter" Style="{StaticResource FieldTextBox}" TextChanged="RecordsFilter_Changed"/></StackPanel>
                 <StackPanel Width="160" Margin="0,0,8,6"><TextBlock Text="Durum" Foreground="#C5D7E7"/><ComboBox x:Name="HistoryStatusFilter" SelectedIndex="0" Style="{StaticResource FieldComboBox}" SelectionChanged="RecordsDateFilter_Changed"><ComboBoxItem Content="Tüm durumlar" Tag=""/><ComboBoxItem Content="Arşivlenmiş" Tag="Archived"/><ComboBoxItem Content="Arşivlenmemiş" Tag="Unarchived"/><ComboBoxItem Content="Dönemi belirsiz" Tag="Undated"/></ComboBox></StackPanel>
             </WrapPanel><TextBlock x:Name="HistoryFilterSummary" Foreground="#C5D7E7" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel></Expander>
-            <Button Grid.Column="1" Content="Filtreleri temizle" Tag="History" Click="ClearRecordFilters_Click" Style="{StaticResource SecondaryButton}" Height="30" VerticalAlignment="Top" Margin="8,0,0,0"/>
+            <WrapPanel x:Name="HistoryBulkActionsPanel" Grid.Column="1" VerticalAlignment="Top" Margin="8,0,0,0">
+                <Button Content="Filtreleri temizle" Tag="History" Click="ClearRecordFilters_Click" Style="{StaticResource SecondaryButton}" Height="30" Margin="0,0,6,0"/>
+                <Button Content="Kayıt seçerek sil" Tag="History" Click="DeleteChosenRecords_Click" Style="{StaticResource SecondaryButton}" Height="30" Margin="0,0,6,0"/>
+                <Button Content="Döneme göre sil" Tag="History" Click="DeletePeriodRecords_Click" Style="{StaticResource SecondaryButton}" Height="30" Margin="0,0,6,0"/>
+                <Button Content="Tüm kayıtları sil" Tag="History" Click="DeleteAllRecords_Click" Style="{StaticResource SecondaryButton}" Height="30"/>
+            </WrapPanel>
         </Grid>
     </StackPanel></Border>
         <Border Style="{StaticResource CardCompact}" Padding="8,5" Margin="0,0,0,6"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -1125,7 +1133,12 @@
                 <StackPanel Width="170" Margin="0,0,8,6"><TextBlock Text="Firma" Foreground="#C5D7E7"/><TextBox x:Name="ArchiveFirmFilter" Style="{StaticResource FieldTextBox}" TextChanged="RecordsFilter_Changed"/></StackPanel>
                 <StackPanel Width="160" Margin="0,0,8,6"><TextBlock Text="Durum" Foreground="#C5D7E7"/><ComboBox x:Name="ArchiveStatusFilter" SelectedIndex="0" Style="{StaticResource FieldComboBox}" SelectionChanged="RecordsDateFilter_Changed"><ComboBoxItem Content="Tüm durumlar" Tag=""/><ComboBoxItem Content="Geçerli arşiv" Tag="Valid"/><ComboBoxItem Content="Okunamayan" Tag="Invalid"/><ComboBoxItem Content="Dönemi belirsiz" Tag="Undated"/></ComboBox></StackPanel>
             </WrapPanel><CheckBox x:Name="ArchiveShowRevisions" Content="Önceki revizyonları göster" Foreground="White" Checked="RecordsToggleFilter_Changed" Unchecked="RecordsToggleFilter_Changed" Margin="0,4"/><TextBlock x:Name="ArchiveFilterSummary" Foreground="#C5D7E7" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel></Expander>
-            <Button Grid.Column="1" Content="Filtreleri temizle" Tag="Archive" Click="ClearRecordFilters_Click" Style="{StaticResource SecondaryButton}" Height="30" VerticalAlignment="Top" Margin="8,0,0,0"/>
+            <WrapPanel x:Name="ArchiveBulkActionsPanel" Grid.Column="1" VerticalAlignment="Top" Margin="8,0,0,0">
+                <Button Content="Filtreleri temizle" Tag="Archive" Click="ClearRecordFilters_Click" Style="{StaticResource SecondaryButton}" Height="30" Margin="0,0,6,0"/>
+                <Button Content="Arşiv seçerek sil" Tag="Archive" Click="DeleteChosenRecords_Click" Style="{StaticResource SecondaryButton}" Height="30" Margin="0,0,6,0"/>
+                <Button Content="Döneme göre sil" Tag="Archive" Click="DeletePeriodRecords_Click" Style="{StaticResource SecondaryButton}" Height="30" Margin="0,0,6,0"/>
+                <Button Content="Tüm arşivleri sil" Tag="Archive" Click="DeleteAllRecords_Click" Style="{StaticResource SecondaryButton}" Height="30"/>
+            </WrapPanel>
         </Grid>
     </StackPanel></Border>
         <StackPanel Orientation="Horizontal" Margin="2,0,0,6"><TextBlock Text="GÖSTERİLEN ARŞİV:  " Foreground="{StaticResource NightTextBrush}"/><TextBlock x:Name="ArchiveCountTextBlock" Text="0" FontWeight="Bold" Foreground="{StaticResource NightTextBrush}"/><TextBlock Text="  · Her revizyon ayrı saklanır." Foreground="{StaticResource NightTextBrush}"/></StackPanel>

@@ -391,11 +391,14 @@ internal sealed class WorkspacePresenter
     internal void DeleteContractButton_Click(object sender, RoutedEventArgs e) => _contracts.DeleteContractButton_Click(sender, e);
     internal void DeleteContractorButton_Click(object sender, RoutedEventArgs e) => _contractors.DeleteContractorButton_Click(sender, e);
     internal void DeleteHistoryButton_Click(object sender, RoutedEventArgs e) => _records.DeleteHistoryButton_Click(sender, e);
+    internal void DeleteRecords_Click(object sender, bool all = false, bool byPeriod = false) =>
+        _records.DeleteRecords_Click(sender, all, byPeriod);
     internal void EditArchiveButton_Click(object sender, RoutedEventArgs e) => _records.EditArchiveButton_Click(sender, e);
     internal void EditContractButton_Click(object sender, RoutedEventArgs e) => _contracts.EditContractButton_Click(sender, e);
     internal void EditContractorButton_Click(object sender, RoutedEventArgs e) => _contractors.EditContractorButton_Click(sender, e);
     internal void EditHistoryButton_Click(object sender, RoutedEventArgs e) => _records.EditHistoryButton_Click(sender, e);
     internal void EditRouteButton_Click(object sender, RoutedEventArgs e) => _routes.EditRouteButton_Click(sender, e);
+    internal void RouteServiceChanges_Click(object sender, RoutedEventArgs e) => _routes.RouteServiceChanges_Click(sender, e);
     internal void HomeAllTenders_Click(object sender,RoutedEventArgs e) => _home.HomeAllTenders_Click(sender, e);
     internal void HomeFilter_Changed(object sender,SelectionChangedEventArgs e) => _home.HomeFilter_Changed(sender, e);
     internal void HomeIssue_Click(object sender,RoutedEventArgs e) => _home.HomeIssue_Click(sender, e);
@@ -413,6 +416,8 @@ internal sealed class WorkspacePresenter
     internal void HybridGrid_Loaded(object sender, System.Windows.RoutedEventArgs e) => _payment.HybridGrid_Loaded(sender, e);
     internal void HybridGrid_LoadingRow(object sender,DataGridRowEventArgs e) => _payment.HybridGrid_LoadingRow(sender, e);
     internal void DeductionAdjustments_Click(object sender, RoutedEventArgs e) => _payment.DeductionAdjustments_Click();
+    internal void AdditionalDeductions_Click() => _payment.AdditionalDeductions_Click();
+    internal void CentCorrection_Click() => _payment.CentCorrection_Click();
     internal void HybridPeriodChange_Click(object sender, RoutedEventArgs e) => _payment.HybridPeriodChange_Click(sender, e);
     internal void LoadArchiveButton_Click(object sender, RoutedEventArgs e) => _archives.LoadArchiveButton_Click(sender, e);
     internal void LoadSignatoriesButton_Click(object sender, RoutedEventArgs e) => _settings.LoadSignatoriesButton_Click(sender, e);

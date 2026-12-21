@@ -442,7 +442,7 @@ internal sealed class PaymentController
                     "AD — Damga vergisi = " + (selectedProgram == TransportationProgramType.BasicOrSecondary
                         ? "Kaynak Excel formülü = " + M(result.StampTax) + " TL"
                         : "(K × oran) + (T × oran) = " + M(result.StampTax) + " TL"),
-                    "AE — Toplam kesintiler = tevkifat + vergi borcu + denetim cezası + SGK + asgari ücret desteği + AC + AD = " + M(result.TotalDeductions) + " TL",
+                    "AE — Toplam kesintiler ve mahsuplar = " + M(result.TotalDeductions) + " TL",
                     "AF — Brüt toplam = O + X = " + M(result.GrossAmount) + " TL",
                     "AG — NET ÖDEME = AF − AE = " + M(result.GrossAmount) + " − " + M(result.TotalDeductions) + " = " + M(result.NetPayable) + " TL",
                     "",
@@ -475,18 +475,7 @@ internal sealed class PaymentController
             {
                 try
                 {
-                    var rowInput = new ProgressPaymentInput(
-                        row.WorkDays, row.DailyPrice, row.DiscountAmount, row.PriceDifference,
-                        _routes.FirstOrDefault(route => HybridRouteKey(route) == row.RouteKey)?.ContractAmount ?? selectedContract.ContractAmount, IsVatExemptForCurrentFirm(selectedContract),
-                        row.TaxDebt, row.SocialSecurityDebt,
-                        selectedProgram == TransportationProgramType.BasicOrSecondary && !row.MinimumWageSupportEnabled
-                            ? 0m : row.MinimumWageSupport,
-                        row.InspectionPenalty,
-                        hasGuide ? row.GuideWorkDays : 0m,
-                        hasGuide ? row.GuideDailyPrice : 0m,
-                        hasGuide ? row.GuideDiscountAmount : 0m,
-                        hasGuide ? row.GuidePriceDifference : 0m,
-                        selectedContract.ProgramType);
+                    var rowInput = row.CreateInput();
                     var rowResult = PaymentScreenModel.Calculate(rowInput, _calculationConstants);
                     lines.Add("Hat " + row.RouteNumber + " — " + row.RouteName);
                     lines.Add("  K = G×H+I−J = " + M(rowResult.TransportNetAmount) + " TL");
@@ -714,7 +703,8 @@ internal sealed class PaymentController
             context.Route.ContractNumber,
             context.Contract.ProgramType,
             context.Route.ContractAmount ?? _editingArchiveSnapshot?.ProgressPayment.Input.ContractAmount,
-            context.Route.ContractDate ?? _editingArchiveSnapshot?.ProgressPayment.ContractDate);
+            context.Route.ContractDate ?? _editingArchiveSnapshot?.ProgressPayment.ContractDate)
+            { Increase = context.Route.Increase, ServiceChanges = context.Route.ServiceChanges };
 
         _suppressSelectionEvents = true;
         try
@@ -998,11 +988,9 @@ internal sealed class PaymentController
     internal void ConfigureHybridRow(MultiRoutePaymentDraftRow row,RouteDraft route)
     {
         row.PropertyChanged-=HybridRow_PropertyChanged;
-        var dailyPrice = route.Increase is { } increase &&
-            ProgressPeriodMonthComboBox.SelectedItem is ProgressPaymentMonthOption period &&
-            period.StartDate >= increase.EffectiveDate ? increase.DailyPrice : route.DailyPrice;
-        row.ReconcileSource(route.Name,dailyPrice,
-            HasGuideStaff(route.ProgramType)?route.GuideDailyPrice:0m);
+        var dailyPrice = ApprovedDailyPrice(route, guide: false) ?? route.DailyPrice;
+        var guidePrice = HasGuideStaff(route.ProgramType) ? ApprovedDailyPrice(route, guide: true) ?? route.GuideDailyPrice : 0m;
+        row.ReconcileSource(route.Name, dailyPrice, guidePrice);
         var contract=ProgressTenderListBox.SelectedItem as ContractDraftData;
         var firm=FindContractor(route.ContractorTaxOrIdentityNumber,route.ProgramType);
         row.Configure(route.ProgramType,route.ContractAmount??contract?.ContractAmount??0m,firm?.VatExempt??contract?.VatExempt??false,
@@ -1261,7 +1249,12 @@ internal sealed class PaymentController
 
 
     internal ProgressPaymentInput AttachEditingPeriods(ProgressPaymentInput input) => EditingPeriodInput is { } saved
-        ? input with { TransportPeriods = saved.TransportPeriods, GuidePeriods = saved.GuidePeriods, HasPeriodChanges = saved.HasPeriodChanges, DeductionAdjustments = saved.DeductionAdjustments, Increase = saved.Increase } : input;
+        ? input with
+        {
+            TransportPeriods = saved.TransportPeriods, GuidePeriods = saved.GuidePeriods,
+            HasPeriodChanges = saved.HasPeriodChanges, DeductionAdjustments = saved.DeductionAdjustments,
+            Increase = saved.Increase, CentAdjustments = saved.CentAdjustments, AdditionalDeductions = saved.AdditionalDeductions
+        } : input;
 
 
 
@@ -1309,6 +1302,105 @@ internal sealed class PaymentController
         }
     }
 
+    internal void AdditionalDeductions_Click()
+    {
+        if (!TryCommitHybridGrid()) return;
+        var payment = PeriodEditingPayment;
+        var row = MultiRoutePaymentGrid.CurrentItem as MultiRoutePaymentDraftRow
+            ?? (_multiRoutePaymentRows.Count == 1 ? _multiRoutePaymentRows[0] : null);
+        try
+        {
+            var input = payment is not null ? ReadFinanceEditingInput() : row?.CreateInput();
+            if (input is null)
+            {
+                ShowMultiRouteValidation("Ek kesintiler için bir hat seçin.");
+                return;
+            }
+            var dialog = new AdditionalDeductionsWindow(payment?.RouteName ?? row!.RouteDisplayText, input, _calculationConstants)
+            {
+                Owner = View
+            };
+            if (dialog.ShowDialog() != true) return;
+            if (payment is not null)
+            {
+                _periodEditingId = payment.Id;
+                _periodEditingInput = input with { AdditionalDeductions = dialog.Result };
+                RefreshCalculationTraceLive();
+            }
+            else
+            {
+                row!.SetAdditionalDeductions(dialog.Result);
+                RefreshHybridUpdateButton();
+                RefreshHybridTotals();
+            }
+        }
+        catch (Exception error) when (error is ArgumentException or OverflowException)
+        {
+            ShowMultiRouteValidation(error.Message);
+        }
+    }
+
+    internal void CentCorrection_Click()
+    {
+        if (!TryCommitHybridGrid()) return;
+        var payment = PeriodEditingPayment;
+        var rows = _multiRoutePaymentRows.ToArray();
+        if (payment is null && rows.Length == 0)
+        {
+            ShowMultiRouteValidation("Kuruş düzeltmesi için bir yüklenici ve dönem seçin.");
+            return;
+        }
+        try
+        {
+            var inputs = payment is null ? rows.Select(row => row.CreateInput()).ToArray() : new[] { ReadFinanceEditingInput() };
+            var name = payment?.RouteName ?? (ProgressContractorComboBox.SelectedItem as ContractorDraft)?.Name ?? "Yüklenici";
+            var dialog = new PaymentCentCorrectionWindow(name, inputs, _calculationConstants) { Owner = View };
+            if (dialog.ShowDialog() != true || dialog.Results is not { } results) return;
+            if (payment is not null)
+            {
+                _periodEditingId = payment.Id;
+                _periodEditingInput = inputs[0] with { CentAdjustments = results[0] };
+                RefreshCalculationTraceLive();
+            }
+            else
+            {
+                for (var i = 0; i < rows.Length; i++)
+                    rows[i].SetCentAdjustments(results[i]);
+                RefreshHybridUpdateButton();
+                RefreshHybridTotals();
+            }
+        }
+        catch (Exception error) when (error is ArgumentException or OverflowException)
+        {
+            ShowMultiRouteValidation(error.Message);
+        }
+    }
+
+    private ProgressPaymentInput ReadFinanceEditingInput()
+    {
+        var input = EditingPeriodInput ?? throw new ArgumentException("Önce düzenlenecek hakedişi seçin.");
+        static decimal Read(TextBox field, bool days = false)
+        {
+            var valid = days ? TryParseWorkDays(field.Text, out var value) : TryParseDecimalOrZero(field.Text, out value);
+            return valid ? value : throw new ArgumentException("Hakediş alanlarındaki tutarları ve iş günü sayılarını kontrol edin.");
+        }
+        return input with
+        {
+            WorkDays = Read(WorkDaysTextBox, days: true),
+            DailyPrice = Read(DailyPriceTextBox),
+            PriceDifference = Read(PriceDifferenceTextBox),
+            DiscountAmount = Read(DiscountTextBox),
+            GuideWorkDays = HasGuideStaff(input.ProgramType) ? Read(GuideWorkDaysTextBox, days: true) : 0m,
+            GuideDailyPrice = Read(GuideDailyPriceTextBox),
+            GuidePriceDifference = Read(GuidePriceDifferenceTextBox),
+            GuideDiscountAmount = Read(GuideDiscountTextBox),
+            TaxDebt = Read(TaxDebtTextBox),
+            SocialSecurityDebt = Read(SocialSecurityDebtTextBox),
+            MinimumWageSupport = Read(MinimumWageSupportTextBox),
+            InspectionPenalty = Read(InspectionPenaltyTextBox)
+        };
+    }
+
     internal void HybridPeriodChange_Click(object sender, RoutedEventArgs e)
     {
         if (!TryCommitHybridGrid()) return;
@@ -1320,19 +1412,33 @@ internal sealed class PaymentController
         var period = ProgressPeriodMonthComboBox.SelectedItem as ProgressPaymentMonthOption;
         if (input is null || period is null) { ShowMultiRouteValidation("Önce hat ve hakediş dönemini seçin."); return; }
         var route = row is null ? null : _routes.FirstOrDefault(item => HybridRouteKey(item) == row.RouteKey);
-        if (payment is null && route?.Increase is { } increase && period.StartDate < increase.EffectiveDate &&
-            increase.EffectiveDate <= period.EndDate && input.TransportPeriods is not { Count: 2 })
+        IReadOnlyList<RouteServiceChange> changes = Array.Empty<RouteServiceChange>();
+        if (payment is null && route is not null && ProgressTenderListBox.SelectedItem is ContractDraftData contract)
         {
-            input = input with
-            {
-                TransportPeriods = new[]
-                {
-                    new PaymentRatePeriod(0m, route.DailyPrice, input.PriceDifference, $"{increase.EffectiveDate:dd.MM.yyyy} öncesi"),
-                    new PaymentRatePeriod(0m, increase.DailyPrice, 0m, $"{increase.EffectiveDate:dd.MM.yyyy} ve sonrası")
-                }
-            };
+            var routePeriod = RouteServiceChangeService.FindPeriod(contract, route.ServiceChanges, period.PeriodDate);
+            if (routePeriod is null) { ShowMultiRouteValidation("Dönem bu hattın sözleşme tarihleri dışında."); return; }
+            period = routePeriod;
+            changes = RouteServiceChangeService.Snapshot(ToRouteData(route), period.EndDate);
         }
-        var dialog = new PaymentPeriodChangeWindow(input, period, row?.RouteDisplayText ?? payment?.RouteName ?? "Seçili hat", _calculationConstants) { Owner = View };
+        else if (payment is not null)
+        {
+            changes = payment.RouteChanges ?? Array.Empty<RouteServiceChange>();
+            if (payment.ContractStartDate is { } from && (payment.Extension?.ApprovedEndDate ?? payment.ContractEndDate) is { } to)
+            {
+                var effectiveEnd = RouteServiceChangeService.Extensions(payment.Extension, changes)
+                    .Select(change => change.EndDate ?? to).Append(to).Max();
+                period = ProgressPaymentMonthService.FindForPeriod(ProgressPaymentMonthService.BuildOptions(from, effectiveEnd),
+                    period.PeriodDate) ?? period;
+            }
+        }
+        var transportPrice = payment is null ? route?.DailyPrice ?? input.DailyPrice :
+            payment.Input.TransportPeriods?.FirstOrDefault()?.DailyPrice ?? payment.Input.DailyPrice;
+        var guidePrice = payment is null ? route?.GuideDailyPrice ?? input.GuideDailyPrice :
+            payment.Input.GuidePeriods?.FirstOrDefault()?.DailyPrice ?? payment.Input.GuideDailyPrice;
+        var transportRates = RouteServiceChangeService.Rates(period, transportPrice, changes, guide: false);
+        var guideRates = RouteServiceChangeService.Rates(period, guidePrice, changes, guide: true);
+        var dialog = new PaymentPeriodChangeWindow(input, period, row?.RouteDisplayText ?? payment?.RouteName ?? "Seçili hat",
+            _calculationConstants, transportRates, guideRates) { Owner = View };
         if (dialog.ShowDialog() != true || dialog.ResultInput is not { } result) return;
         if (payment is not null)
         {
@@ -1374,14 +1480,23 @@ internal sealed class PaymentController
             .OrderByDescending(p => p.Month).ThenByDescending(p => p.RecordedAt).ToArray();
         var transport = candidates.FirstOrDefault(c => c.Input.HasPeriodChanges || c.Input.TransportPeriods is { Count: > 1 }).Input;
         var guide = candidates.FirstOrDefault(c => c.Input.HasPeriodChanges || c.Input.GuidePeriods is { Count: > 1 }).Input;
-        row.DailyPrice = route.Increase is { } increase &&
-            ProgressPeriodMonthComboBox.SelectedItem is ProgressPaymentMonthOption period &&
-            period.StartDate >= increase.EffectiveDate
-                ? increase.DailyPrice
-                : transport is not null ? candidates[0].Input.DailyPrice : route.DailyPrice;
-        row.GuideDailyPrice = HasGuideStaff(route.ProgramType) ? guide is not null ? candidates[0].Input.GuideDailyPrice : route.GuideDailyPrice : 0m;
+        row.DailyPrice = ApprovedDailyPrice(route, guide: false) ??
+            (transport is not null ? candidates[0].Input.DailyPrice : route.DailyPrice);
+        row.GuideDailyPrice = HasGuideStaff(route.ProgramType)
+            ? ApprovedDailyPrice(route, guide: true) ?? (guide is not null ? candidates[0].Input.GuideDailyPrice : route.GuideDailyPrice)
+            : 0m;
     }
 
+    private decimal? ApprovedDailyPrice(RouteDraft route, bool guide)
+    {
+        if (ProgressPeriodMonthComboBox.SelectedItem is not ProgressPaymentMonthOption period) return null;
+        var changes = RouteServiceChangeService.Snapshot(ToRouteData(route), period.EndDate);
+        if (!changes.Any(change => guide
+            ? change.Kind == RouteServiceChangeKind.GuideWorkIncrease ||
+              (change.Kind == RouteServiceChangeKind.WorkIncrease && !change.SeparatePriceType && change.GuideDailyPrice > 0)
+            : change.Kind == RouteServiceChangeKind.WorkIncrease)) return null;
+        return RouteServiceChangeService.Rates(period, guide ? route.GuideDailyPrice : route.DailyPrice, changes, guide)[0].Price;
+    }
 
     internal List<HybridPaymentDraftData> SavedHybridPaymentDrafts => _savedHybridPaymentDrafts ??= new();
 
@@ -1402,7 +1517,8 @@ internal sealed class PaymentController
             p.PeriodDate is {} date && date.Year == month.Year && date.Month == month.Month)
             .OrderByDescending(p => PeriodChangeTimestamp(p.CreatedAt)).FirstOrDefault();
         var issuedHasChanges = issued is not null && (issued.Input.HasPeriodChanges || issued.Input.TransportPeriods is not null ||
-            issued.Input.GuidePeriods is not null || issued.Input.DeductionAdjustments is not null);
+            issued.Input.GuidePeriods is not null || issued.Input.DeductionAdjustments is not null ||
+            issued.Input.CentAdjustments is not null || issued.Input.AdditionalDeductions is not null);
         if (saved is not null && (issued is null || saved.SavedAt == default && !issuedHasChanges || PeriodChangeTimestamp(saved.SavedAt) >= PeriodChangeTimestamp(issued.CreatedAt)))
             row.LoadInput(saved.Input, saved.MinimumWageSupportEnabled);
         else if (issued is not null)
@@ -1530,10 +1646,16 @@ internal sealed class PaymentController
                 return false;
             }
             var input = row.CreateInput();
-            var contractualPeriod = ProgressPaymentMonthService.FindForPeriod(
-                ProgressPaymentMonthService.BuildOptions(contract.StartDate, contract.EffectiveEndDate),period.PeriodDate);
+            var route = _routes[index];
+            var contractualPeriod = RouteServiceChangeService.FindPeriod(contract, route.ServiceChanges, period.PeriodDate);
             var calendarError = contractualPeriod is null ? "Dönem sözleşme tarihleri dışında." :
                 ProgressPaymentMonthService.GetCalendarCapacityError(contractualPeriod, input.WorkDays, input.GuideWorkDays);
+            if (calendarError is null && contractualPeriod is not null)
+            {
+                var routeData = ToRouteData(route);
+                var changes = RouteServiceChangeService.Snapshot(routeData, contractualPeriod.EndDate);
+                calendarError = RouteServiceChangeService.ApplyRates(input, routeData, contractualPeriod, changes, out _);
+            }
             if (string.IsNullOrWhiteSpace(row.RouteName) || row.Preview is null || input.DiscountAmount < 0m || input.GuideDiscountAmount < 0m || calendarError is not null)
             {
                 ShowMultiRouteValidation($"{row.RouteDisplayText}: {calendarError ?? "Hat adı ve sayısal girdileri kontrol edin."} Hiçbir kayıt değiştirilmedi.");
@@ -1542,7 +1664,11 @@ internal sealed class PaymentController
             updates.Add((index, _routes[index] with
             {
                 Name = row.RouteName.Trim(),
-                DailyPrice = input.DailyPrice, GuideDailyPrice = input.GuideDailyPrice
+                DailyPrice = route.Increase is not null || route.ServiceChanges?.Any(change => change.Kind == RouteServiceChangeKind.WorkIncrease) == true
+                    ? route.DailyPrice : input.DailyPrice,
+                GuideDailyPrice = route.ServiceChanges?.Any(change => change.Kind == RouteServiceChangeKind.GuideWorkIncrease ||
+                    (change.Kind == RouteServiceChangeKind.WorkIncrease && !change.SeparatePriceType && change.GuideDailyPrice > 0)) == true
+                    ? route.GuideDailyPrice : input.GuideDailyPrice
             }, row));
         }
         if (updates.Count == 0) return false;
@@ -1794,15 +1920,6 @@ internal sealed class PaymentController
             return;
         }
 
-        var selectedPeriod = ProgressPaymentMonthService.FindForPeriod(
-            ProgressPaymentMonthService.BuildOptions(contract.StartDate, contract.EffectiveEndDate),
-            periodDate.Value);
-        if (selectedPeriod is null)
-        {
-            ShowMultiRouteValidation("Seçilen ay sözleşme tarih aralığında değil; hakediş kaydı oluşturulmadı.");
-            return;
-        }
-
         var data = Session.Capture(contract, ToRouteData, ToContractorData);
         var requests = routes.Select(route =>
         {
@@ -2029,7 +2146,8 @@ internal sealed class PaymentController
                     archivedRoute.ContractNumber,
                     _editingArchiveSnapshot.Contract.ProgramType,
                     archivedRoute.ContractAmount ?? _editingArchiveSnapshot.ProgressPayment.Input.ContractAmount,
-                    archivedRoute.ContractDate ?? _editingArchiveSnapshot.ProgressPayment.ContractDate);
+                    archivedRoute.ContractDate ?? _editingArchiveSnapshot.ProgressPayment.ContractDate)
+                    { Increase = archivedRoute.Increase, ServiceChanges = archivedRoute.ServiceChanges };
             }
             else
             {
@@ -2120,7 +2238,8 @@ internal sealed class PaymentController
                     invalidFields.Add((ProgressPeriodMonthComboBox, "Dönem Tarihi"));
                 }
                 else if (periodDate.Value < _editingArchiveSnapshot!.Contract.StartDate ||
-                         periodDate.Value > _editingArchiveSnapshot.Contract.EffectiveEndDate)
+                         periodDate.Value > RouteServiceChangeService.EffectiveEnd(_editingArchiveSnapshot.Contract,
+                             _editingArchiveSnapshot.ProgressPayment.RouteChanges ?? _editingArchiveSnapshot.Route.ServiceChanges))
                 {
                     invalidFields.Add((ProgressPeriodMonthComboBox, "Dönem Tarihi"));
                 }
@@ -2478,9 +2597,14 @@ internal sealed class PaymentController
             ? (ProgressPeriodMonthComboBox.SelectedItem as ProgressPaymentMonthOption)?.PeriodDate
             : null;
 
+        var end = contract is null ? default : IsArchiveEditing && _editingArchiveSnapshot is { } archive
+            ? RouteServiceChangeService.EffectiveEnd(contract, archive.ProgressPayment.RouteChanges ?? archive.Route.ServiceChanges)
+            : _routes.Where(route => IsRouteForContract(route, contract))
+                .Select(route => RouteServiceChangeService.EffectiveEnd(contract, route.ServiceChanges))
+                .Append(contract.EffectiveEndDate).Max();
         var options = contract is null
             ? Array.Empty<ProgressPaymentMonthOption>()
-            : ProgressPaymentMonthService.BuildOptions(contract.StartDate, contract.EffectiveEndDate).ToArray();
+            : ProgressPaymentMonthService.BuildOptions(contract.StartDate, end).ToArray();
 
         ProgressPeriodMonthComboBox.ItemsSource = options;
         ProgressPeriodMonthComboBox.SelectedItem = previousPeriod.HasValue

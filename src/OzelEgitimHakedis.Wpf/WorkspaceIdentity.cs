@@ -69,7 +69,7 @@ internal static class WorkspaceIdentity
 
     internal static RouteData ToRouteData(RouteDraft x) => new(
         x.RouteNumber, x.Name, x.DailyPrice, x.GuideDailyPrice, x.TransportWorkDays,
-        x.TenderNumber, x.ContractorTaxOrIdentityNumber, x.ContractNumber, x.ProgramType, x.ContractAmount, x.ContractDate, x.Increase);
+        x.TenderNumber, x.ContractorTaxOrIdentityNumber, x.ContractNumber, x.ProgramType, x.ContractAmount, x.ContractDate, x.Increase, x.ServiceChanges);
 
 
     internal static Contractor ToContractorData(ContractorDraft x) => new(

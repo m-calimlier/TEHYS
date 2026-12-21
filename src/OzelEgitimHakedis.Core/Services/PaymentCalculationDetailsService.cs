@@ -64,24 +64,38 @@ public static class PaymentCalculationDetailsService
         Add("Toplamlar", "Toplam KDV", "Taşıma KDV + rehber KDV", result.Vat);
         Add("Toplamlar", "Toplam tevkifat", "Taşıma tevkifatı + rehber tevkifatı", result.Withholding);
         Add("Toplamlar", "Fatura tutarı (kaynak Excel zinciri)", "Toplam matrah + toplam tevkifat", result.InvoiceAmountAfterWithholding);
-        Add("Toplamlar", "KDV dahil brüt", "Toplam matrah + toplam KDV", result.GrossAmount);
-        Add("Kesintiler", "Damga vergisi", $"Toplam matrah × {Rate(rates?.StampTaxRate)}", result.StampTax);
+        var centSuffix = result.CentAdjustments is null ? "" : " ve kayıtlı kuruş düzeltmesi";
+        Add("Toplamlar", "KDV dahil brüt", "Toplam matrah + toplam KDV" + centSuffix, result.GrossAmount);
+        var stampBase = input.AdditionalDeductions?.AdvanceRecovery > 0m ? "Maks(0, toplam matrah − avans mahsubu)" : "Toplam matrah";
+        Add("Kesintiler", "Damga vergisi", $"{stampBase} × {Rate(rates?.StampTaxRate)}" + centSuffix, result.StampTax);
         Add("Kesintiler", "Ek kesin teminat", $"Ham taşıma fiyat farkı{(input.ProgramType == TransportationProgramType.SpecialEducation ? " + ham rehber fiyat farkı" : "")} toplamı × {Rate(rates?.AdditionalGuaranteeRate)} (iskonto düşülmez)", result.AdditionalGuarantee);
         Add("Kesintiler", "Vergi borcu kesintisi", "Kaydedilmiş kesinti", result.Deductions.TaxDebt);
         Add("Kesintiler", "SGK borcu kesintisi", "Kaydedilmiş kesinti", result.Deductions.SocialSecurityDebt);
         Add("Kesintiler", "Asgari ücret desteği kesintisi", "Kaydedilmiş kesinti", result.Deductions.MinimumWageSupport);
         Add("Kesintiler", "Denetim / ceza kesintisi", "Kaydedilmiş kesinti", result.Deductions.InspectionPenalty);
-        Add("Kesintiler", "Toplam kesinti", "Tevkifat + damga vergisi + ek teminat + vergi borcu + SGK borcu + asgari ücret desteği + ceza", result.TotalDeductions);
-        Add("Sonuç", "Net ödenecek (hesaplama)", "KDV dahil brüt − toplam kesinti; ara adımlarda yuvarlama yapılmaz", result.NetPayable);
+        if (input.AdditionalDeductions is not null || result.CentAdjustments is not null)
+        {
+            Add("Kesintiler", "Gelir / kurumlar vergisi", $"Maks(0, toplam matrah) × {Rate(result.IncomeTaxRate)}" + centSuffix, result.Deductions.IncomeTax);
+            Add("Kesintiler", "İdare makinesi kiraları", "Kayıtlı kesinti" + centSuffix, result.Deductions.AdministrationRent);
+            Add("Kesintiler", "Gecikme cezası", "Kayıtlı kesinti" + centSuffix, result.Deductions.DelayPenalty);
+            Add("Kesintiler", "Avans mahsubu", "Kayıtlı kesinti" + centSuffix, result.Deductions.AdvanceRecovery);
+            Add("Kesintiler", "İcra borcu", "Kayıtlı kesinti" + centSuffix, result.Deductions.EnforcementDebt);
+            Add("Kesintiler", "Diğer kesintiler", "Kayıtlı kesinti" + centSuffix, result.Deductions.OtherDeductions);
+        }
+        if (result.Deductions.RoundingAdjustment != 0m)
+            Add("Kesintiler", "Kuruş düzeltmesi", "Net ödemeye uygulanan yuvarlama farkı", result.Deductions.RoundingAdjustment);
+        Add("Kesintiler", "Toplam kesinti", "Kesinti ve mahsup kalemleri toplamı", result.TotalDeductions);
+        Add("Sonuç", "Net ödenecek (hesaplama)", "KDV dahil brüt − toplam kesinti", result.NetPayable);
         var totals = ProgressPaymentReportService.Calculate(payment, history.Where(p => p.Id != payment.Id).Append(payment));
         Add("Resmî rapor", "Kümülatif hizmet tutarı", "Aynı hat / firma / ihale ve mali yılda seçili aya kadar matrah toplamı − bu ayın ham fiyat farkı", totals.CumulativeServiceAmount);
         Add("Resmî rapor", "Bu ayın fiyat farkı", "Kaydedilmiş ham taşıma + program kapsamındaki rehber fiyat farkı", totals.CurrentPriceDifference);
         Add("Resmî rapor", "Kümülatif toplam", "Kümülatif hizmet tutarı + bu ayın fiyat farkı", totals.CumulativeTotal);
         Add("Resmî rapor", "Önceki hakedişler toplamı", "Aynı kimliğe ait önceki ayların matrahı", totals.PreviousTotal);
         Add("Resmî rapor", "Bu hakediş tutarı", "Kümülatif toplam − önceki hakedişler toplamı", totals.CurrentTotal);
-        Add("Resmî rapor", "Rapor damga vergisi", "Temel/ortaöğretimde negatif matrah 0 kabul edilir; özel eğitimde kayıtlı damga vergisi", ProgressPaymentReportService.CalculateReportStampTax(result, input.ProgramType));
+        Add("Resmî rapor", "Rapor damga vergisi", result.CentAdjustments is not null || input.AdditionalDeductions?.AdvanceRecovery > 0m
+            ? "Hakedişle kaydedilmiş damga vergisi" : "Programa göre hesaplanan damga vergisi", ProgressPaymentReportService.CalculateReportStampTax(result, input.ProgramType));
         Add("Resmî rapor", "Rapor kesinti toplamı", "Toplam kesinti − hesaplama damga vergisi + rapor damga vergisi", ProgressPaymentReportService.CalculateReportTotalDeductions(result, input.ProgramType));
-        Add("Resmî rapor", "PDF net ödeme", "YUVARLA(bu hakediş tutarı + KDV; 2) − YUVARLA(rapor kesinti toplamı; 2)", ProgressPaymentReportService.CalculateReportNetPayable(payment, totals));
+        Add("Resmî rapor", "PDF net ödeme", "Rapor brütü − rapor kesintileri (iki ondalık basamak üzerinden)", ProgressPaymentReportService.CalculateReportNetPayable(payment, totals));
         return rows;
     }
 }

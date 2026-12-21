@@ -61,6 +61,7 @@ internal static partial class WorkspaceModels
         DateOnly? ContractDate = null)
     {
         public RouteIncrease? Increase { get; init; }
+        public IReadOnlyList<RouteServiceChange>? ServiceChanges { get; init; }
         public string TransportWorkDaysText => $"Döneme Esas THGS: {TransportWorkDays}";
         public decimal TransportAnnualPrice => TransportWorkDays * DailyPrice;
         public string TransportAnnualPriceText => $"Döneme Esas Taşıma: {TransportAnnualPrice:N2} ₺";
@@ -136,6 +137,8 @@ internal static partial class WorkspaceModels
         private PaymentRatePeriod[]? _transportPeriods, _guidePeriods, _acceptedTransportPeriods, _acceptedGuidePeriods;
         private bool _hasPeriodChanges, _acceptedPeriodChanges;
         private DeductionBreakdown? _deductionAdjustments, _acceptedDeductionAdjustments;
+        private PaymentCentAdjustments? _centAdjustments, _acceptedCentAdjustments;
+        private AdditionalDeductions? _additionalDeductions, _acceptedAdditionalDeductions;
         public IReadOnlyList<PaymentRatePeriod>? TransportPeriods => _transportPeriods;
         public IReadOnlyList<PaymentRatePeriod>? GuidePeriods => _guidePeriods;
         public bool HasTransportPeriods => _transportPeriods is { Length: > 1 };
@@ -148,11 +151,34 @@ internal static partial class WorkspaceModels
             ? $"Taşıma: {_transportPeriods?.Length ?? 1} bölüm · {WorkDays} gün · {FormatMoney(Preview?.ServiceAmount ?? 0)}\nRehber: {_guidePeriods?.Length ?? 1} bölüm · {GuideWorkDays} gün · {FormatMoney(Preview?.GuideServiceAmount ?? 0)}\nTabloda son günlük fiyat gösterilir. Bölüm gün, fiyat ve fiyat farkını bu pencereden düzenleyin."
             : "Bu hattın dönem içindeki gün, günlük fiyat ve fiyat farkı değişikliklerini düzenleyin.";
         private bool PeriodChangesDiffer() => _hasPeriodChanges != _acceptedPeriodChanges || _deductionAdjustments != _acceptedDeductionAdjustments ||
+            _centAdjustments != _acceptedCentAdjustments || _additionalDeductions != _acceptedAdditionalDeductions ||
             !(_transportPeriods ?? Array.Empty<PaymentRatePeriod>()).SequenceEqual(_acceptedTransportPeriods ?? Array.Empty<PaymentRatePeriod>()) ||
             !(_guidePeriods ?? Array.Empty<PaymentRatePeriod>()).SequenceEqual(_acceptedGuidePeriods ?? Array.Empty<PaymentRatePeriod>());
         private void AcceptPeriodChanges()
-        { _acceptedTransportPeriods = _transportPeriods?.ToArray(); _acceptedGuidePeriods = _guidePeriods?.ToArray(); _acceptedPeriodChanges = _hasPeriodChanges; _acceptedDeductionAdjustments = _deductionAdjustments; }
-        public void ClearPeriodChanges() { _transportPeriods = null; _guidePeriods = null; _hasPeriodChanges=false; Changed(string.Empty); }
+        {
+            _acceptedTransportPeriods = _transportPeriods?.ToArray();
+            _acceptedGuidePeriods = _guidePeriods?.ToArray();
+            _acceptedPeriodChanges = _hasPeriodChanges;
+            _acceptedDeductionAdjustments = _deductionAdjustments;
+            _acceptedCentAdjustments = _centAdjustments;
+            _acceptedAdditionalDeductions = _additionalDeductions;
+        }
+        public void ClearPeriodChanges()
+        {
+            _transportPeriods = null; _guidePeriods = null; _hasPeriodChanges = false;
+            _centAdjustments = null; _additionalDeductions = null;
+            Changed(string.Empty);
+        }
+        public void SetCentAdjustments(PaymentCentAdjustments? value)
+        {
+            _centAdjustments = value;
+            Changed(string.Empty);
+        }
+        public void SetAdditionalDeductions(AdditionalDeductions? value)
+        {
+            _additionalDeductions = value;
+            Changed(string.Empty);
+        }
         public void ApplyPeriodInput(ProgressPaymentInput input)
         { PaymentRatePeriodService.Validate(input); LoadInput(input, MinimumWageSupportEnabled); }
         public bool ControlsPeriodField(string? name) =>
@@ -225,6 +251,8 @@ internal static partial class WorkspaceModels
             MinimumWageSupportEnabled = minimumWageSupportEnabled;
             MinimumWageSupport = input.MinimumWageSupport;
             _deductionAdjustments = input.DeductionAdjustments;
+            _centAdjustments = input.CentAdjustments;
+            _additionalDeductions = input.AdditionalDeductions;
             _transportPeriods = input.TransportPeriods?.ToArray(); _guidePeriods = input.GuidePeriods?.ToArray();
             _hasPeriodChanges = input.HasPeriodChanges;
             Changed(string.Empty);
@@ -279,7 +307,8 @@ internal static partial class WorkspaceModels
             _program==TransportationProgramType.SpecialEducation?GuideDailyPrice:0m,
             _program==TransportationProgramType.SpecialEducation?GuideDiscountAmount:0m,
             _program==TransportationProgramType.SpecialEducation?GuidePriceDifference:0m,_program,
-            _transportPeriods, _program==TransportationProgramType.SpecialEducation?_guidePeriods:null, HasPeriodChanges, _deductionAdjustments);
+            _transportPeriods, _program==TransportationProgramType.SpecialEducation?_guidePeriods:null, HasPeriodChanges,
+            _deductionAdjustments, CentAdjustments: _centAdjustments, AdditionalDeductions: _additionalDeductions);
         public ProgressPaymentCalculation? Preview
         {
             get

@@ -20,16 +20,26 @@ internal static partial class OehsOfficialDocumentFactory
         // The transparent outer rule is drawn after the cells so its full width remains visible.
         AddText(page, "HİZMET İŞLERİ KABUL TUTANAĞI", x, layout.TitleTop, w, 22, 15.36, true, TextAlignment.Center);
 
-        var effectiveEnd = c.Extension?.ApprovedEndDate ?? c.ContractEndDate;
-        var extensionText = c.Extension is { } extension
-            ? $"{extension.ApprovalDate:dd.MM.yyyy} tarihli ve {extension.ApprovalNumber} sayılı Makam Oluru ile {extension.WorkDays} iş günü süre uzatımı verilmiştir."
-            : "Yoktur";
+        var extensions = c.GetExtensions();
+        var effectiveEnd = extensions.Select(extension => (DateOnly?)extension.EndDate)
+            .Append(c.ContractEndDate).Max();
+        var extensionText = extensions.Count switch
+        {
+            0 => "Yoktur",
+            1 when extensions[0] is { ApprovalDate: { } date, Routes.Length: 0, WorkDays: { } days } extension
+                => $"{date:dd.MM.yyyy} tarihli ve {extension.ApprovalNumber} sayılı Makam Oluru ile {days.ToString(Turkish)} iş günü süre uzatımı verilmiştir.",
+            _ => string.Join("\n", extensions.Select(extension =>
+                $"{(extension.Routes.Length == 0 ? "" : $"Hat {extension.Routes} · ")}" +
+                $"{FormatDate(extension.ApprovalDate)} / {extension.ApprovalNumber} · " +
+                $"{FormatExtensionWorkDays(extension)} · {FormatDate(extension.EndDate)}"))
+        };
+        var extensionHeight = extensions.Count == 0 ? 34.6 : Math.Clamp(extensions.Count * 23d + 6, 52, 140);
         var servicePeriod = ProgressPaymentAcceptancePeriodService.BuildServicePeriod(
             c.PeriodDate ?? c.GeneratedDate,
             c.ContractStartDate,
             effectiveEnd);
         var endDate = c.ContractEndDate;
-        var isJune=c.Extension is null && c.PeriodDate?.Month==6;
+        var isJune=extensions.Count == 0 && c.PeriodDate?.Month==6;
         var completedDate=isJune?endDate:servicePeriod.End;
         var rows = new (string Label, string Value, double Height)[]
         {
@@ -39,7 +49,7 @@ internal static partial class OehsOfficialDocumentFactory
             ("Sözleşme bedeli", FormatMoney(c.ContractAmount), 34.6),
             ("Sözleşmeye göre işin süresi (takvim günü)", FormatAcceptanceDuration(c), 34.6),
             ("Sözleşmeye göre işin bitirilmesi gereken tarih", FormatDate(endDate), 34.6),
-            ("Varsa süre uzatımları", extensionText, c.Extension is null ? 34.6 : 52),
+            ("Varsa süre uzatımları", extensionText, extensionHeight),
             ("Süre uzatımı dahil işin bitirilmesi gereken tarih", FormatDate(effectiveEnd), 34.6),
             ("İşin bitirildiği tarih", isJune?completedDate?.ToDateTime(TimeOnly.MinValue).ToString("dd.MM.yyyy dddd",Turkish) ?? "-":FormatLongDate(completedDate), 34.6)
         };
