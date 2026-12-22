@@ -28,6 +28,8 @@ internal sealed class CorrectionPreviewWorkflow(CorrectionPreviewContext context
     private static bool HasValidTenderDateText(EditorFieldValue value)=>value.IsDateValid;
     private EditorFieldValue TenderNumberTextBox => inputs.Contracts.TenderNumber;
     private EditorFieldValue ContractNumberTextBox => inputs.Contracts.ContractNumber;
+    private bool OfficialContractNumberChanged(ContractDraftData contract) =>
+        inputs.Contracts.OfficialContractNumber is { } number && TextDiffers(number, contract.DocumentContractNumber);
     private EditorFieldValue ContractAmountTextBox => inputs.Contracts.ContractAmount;
     private EditorFieldValue ContractWorkDaysTextBox => inputs.Contracts.ContractWorkDays;
     private EditorFieldValue ContractTransportDailyPriceTextBox => inputs.Contracts.ContractTransportDailyPrice;
@@ -132,6 +134,7 @@ internal sealed class CorrectionPreviewWorkflow(CorrectionPreviewContext context
             ArchiveCorrectionSection.Contract =>
                 TextDiffers(TenderNumberTextBox, archive.Contract.TenderNumber) ||
                 TextDiffers(ContractNumberTextBox, archive.Contract.ContractNumber) ||
+                OfficialContractNumberChanged(archive.Contract) ||
                 DecimalDiffers(ContractAmountTextBox, archive.Contract.ContractAmount) ||
                 IntDiffers(ContractWorkDaysTextBox, archive.Contract.ContractWorkDays) ||
                 DecimalDiffers(ContractTransportDailyPriceTextBox, archive.Contract.TransportDailyPrice) ||
@@ -309,6 +312,7 @@ internal sealed class CorrectionPreviewWorkflow(CorrectionPreviewContext context
                     string.Equals(x.TenderNumber, item.TenderNumber, StringComparison.OrdinalIgnoreCase)) is not ContractDraftData contract ||
                 TextDiffers(TenderNumberTextBox, contract.TenderNumber) ||
                 TextDiffers(ContractNumberTextBox, contract.ContractNumber) ||
+                OfficialContractNumberChanged(contract) ||
                 DecimalDiffers(ContractAmountTextBox, contract.ContractAmount) ||
                 IntDiffers(ContractWorkDaysTextBox, contract.ContractWorkDays) ||
                 DecimalDiffers(ContractTransportDailyPriceTextBox, contract.TransportDailyPrice) ||
@@ -508,6 +512,7 @@ internal sealed class CorrectionPreviewWorkflow(CorrectionPreviewContext context
             if(c is not null)
             {
                 var next=c with {TenderNumber=TenderNumberTextBox.Text.Trim(),
+                    OfficialContractNumber=OfficialContractNumberChanged(c) ? inputs.Contracts.OfficialContractNumber!.Text.Trim() : c.OfficialContractNumber,
                     TenderDate=TenderDatePicker.SelectedDate is {} td?DateOnly.FromDateTime(td):null,
                     ContractDate=ContractDatePicker.SelectedDate is {} cd?DateOnly.FromDateTime(cd):null,
                     StartDate=StartDatePicker.SelectedDate is {} sd?DateOnly.FromDateTime(sd):c.StartDate,

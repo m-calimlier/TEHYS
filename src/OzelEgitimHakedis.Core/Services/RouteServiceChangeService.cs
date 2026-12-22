@@ -24,7 +24,7 @@ public static class RouteServiceChangeService
         {
             result.Add(new(RouteServiceChangeKind.WorkIncrease, old.EffectiveDate, null,
                 old.DailyPrice, 0, 0, 0, old.ApprovalDate, old.ApprovalNumber, old.AnnualIncrease,
-                SeparatePriceType: true));
+                SeparatePriceType: true, ApprovalAuthority: old.ApprovalAuthority));
         }
         return result.OrderBy(change => change.StartDate).ToArray();
     }
@@ -39,7 +39,8 @@ public static class RouteServiceChangeService
             change.ApprovalNumber == legacy.ApprovalNumber && change.EndDate == legacy.ApprovedEndDate))
         {
             result.Add(new(RouteServiceChangeKind.TimeExtension, legacy.ApprovalDate, legacy.ApprovedEndDate,
-                0, 0, 0, 0, legacy.ApprovalDate, legacy.ApprovalNumber, 0, legacy.WorkDays));
+                0, 0, 0, 0, legacy.ApprovalDate, legacy.ApprovalNumber, 0, legacy.WorkDays,
+                ApprovalAuthority: legacy.ApprovalAuthority));
         }
         return result.OrderBy(change => change.EndDate).ToArray();
     }
@@ -53,10 +54,7 @@ public static class RouteServiceChangeService
     public static IReadOnlyList<RateSegment> Rates(ProgressPaymentMonthOption period, decimal basePrice,
         IReadOnlyList<RouteServiceChange> changes, bool guide)
     {
-        var relevant = changes.Where(change => guide
-            ? change.Kind == RouteServiceChangeKind.GuideWorkIncrease ||
-              (change.Kind == RouteServiceChangeKind.WorkIncrease && !change.SeparatePriceType && change.GuideDailyPrice > 0)
-            : change.Kind == RouteServiceChangeKind.WorkIncrease).ToArray();
+        var relevant = changes.Where(change => AppliesToRate(change, guide)).ToArray();
         var starts = relevant.Select(change => change.StartDate)
             .Concat(relevant.Where(change => change.EndDate.HasValue && change.EndDate.Value < period.EndDate)
                 .Select(change => change.EndDate!.Value.AddDays(1)))
@@ -70,6 +68,32 @@ public static class RouteServiceChangeService
             return new RateSegment(start, index + 1 < starts.Length ? starts[index + 1].AddDays(-1) : period.EndDate,
                 active is null ? basePrice : guide ? active.GuideDailyPrice : active.TransportDailyPrice);
         }).ToArray();
+    }
+
+    public static bool AppliesToRate(RouteServiceChange change, bool guide) => guide
+        ? change.Kind == RouteServiceChangeKind.GuideWorkIncrease ||
+          (change.Kind == RouteServiceChangeKind.WorkIncrease && !change.SeparatePriceType && change.GuideDailyPrice > 0)
+        : change.Kind == RouteServiceChangeKind.WorkIncrease;
+
+    public sealed record RateIncrease(DateOnly EffectiveDate, decimal? PreviousPrice, decimal NewPrice);
+
+    public static IReadOnlyList<RateIncrease> RateIncreases(ProgressPaymentMonthOption period, decimal? basePrice,
+        IReadOnlyList<RouteServiceChange> changes, bool guide)
+    {
+        var relevant = changes.Where(change => AppliesToRate(change, guide) && change.StartDate <= period.EndDate)
+            .OrderBy(change => change.StartDate).ThenBy(change => change.Kind).ToArray();
+        var active = relevant.LastOrDefault(change => IsActive(change, period.StartDate));
+        return relevant.Where(change => ReferenceEquals(change, active) || change.StartDate >= period.StartDate)
+            .Select(change =>
+            {
+                var prior = change.StartDate == DateOnly.MinValue ? null :
+                    relevant.LastOrDefault(item => IsActive(item, change.StartDate.AddDays(-1)));
+                return new RateIncrease(change.StartDate, prior is null ? basePrice : Price(prior), Price(change));
+            }).ToArray();
+
+        static bool IsActive(RouteServiceChange change, DateOnly date) =>
+            change.StartDate <= date && (!change.EndDate.HasValue || change.EndDate.Value >= date);
+        decimal Price(RouteServiceChange change) => guide ? change.GuideDailyPrice : change.TransportDailyPrice;
     }
 
     public static string? ValidateRates(IReadOnlyList<RateSegment> rates, IReadOnlyList<PaymentRatePeriod>? parts,

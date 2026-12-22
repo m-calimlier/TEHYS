@@ -51,6 +51,7 @@ internal sealed class ContractsController
     private System.Windows.Controls.TextBlock ContractEditorTitleTextBlock => _view.ContractEditorTitleTextBlock;
     private System.Windows.Controls.TextBlock ContractEndSummaryTextBlock => _view.ContractEndSummaryTextBlock;
     private System.Windows.Controls.TextBox ContractNumberTextBox => _view.ContractNumberTextBox;
+    private System.Windows.Controls.TextBox OfficialContractNumberTextBox => _view.OfficialContractNumberTextBox;
     private System.Windows.Controls.TextBlock ContractStartSummaryTextBlock => _view.ContractStartSummaryTextBlock;
     private System.Windows.Controls.TextBlock ContractStatusSummaryTextBlock => _view.ContractStatusSummaryTextBlock;
     private System.Windows.Controls.TextBlock ContractStatusTextBlock => _view.ContractStatusTextBlock;
@@ -214,6 +215,7 @@ internal sealed class ContractsController
         {
             TenderNumber = TenderNumberTextBox.Text.Trim(),
             ContractNumber = archive.Contract.ContractNumber,
+            OfficialContractNumber = ReadOfficialContractNumber(archive.Contract),
             // WorkName is a derived display; retain the archived legacy fallback.
             ContractAmount = contractAmount,
             StartDate = startDate!.Value,
@@ -227,6 +229,19 @@ internal sealed class ContractsController
             // the education program based on a possibly blank/global UI selector.
             ProgramType = archive.Contract.ProgramType
         };
+
+        if (updatedContract with { OfficialContractNumber = archive.Contract.OfficialContractNumber } == archive.Contract)
+        {
+            SaveArchiveCorrectionSnapshot(archive with
+            {
+                Contract = updatedContract,
+                ProgressPayment = archive.ProgressPayment with
+                {
+                    OfficialContractNumber = updatedContract.DocumentContractNumber ?? string.Empty
+                }
+            }, "İhale bilgileri");
+            return;
+        }
 
         var hasGuide = HasGuideStaff(updatedContract.ProgramType);
         var input = archive.ProgressPayment.Input with
@@ -247,6 +262,7 @@ internal sealed class ContractsController
             WorkName = updatedContract.WorkName,
             TenderNumber = updatedContract.TenderNumber,
             ContractNumber = updatedContract.ContractNumber,
+            OfficialContractNumber = updatedContract.DocumentContractNumber ?? string.Empty,
             TenderDate = updatedContract.TenderDate,
             ContractStartDate = updatedContract.StartDate,
             ContractEndDate = updatedContract.EndDate
@@ -311,6 +327,7 @@ internal sealed class ContractsController
         {
             TenderNumberTextBox.Text = contract.TenderNumber;
             ContractNumberTextBox.Text = contract.ContractNumber;
+            OfficialContractNumberTextBox.Text = contract.DocumentContractNumber ?? string.Empty;
             ContractAmountTextBox.Text = FormatCalculationInput(contract.ContractAmount);
             ContractWorkDaysTextBox.Text = contract.ContractWorkDays.ToString(CultureInfo.CurrentCulture);
             FillExtension(contract.Extension);
@@ -342,6 +359,7 @@ internal sealed class ContractsController
         ResetTenderDateValidation();
         TenderNumberTextBox.Clear();
         ContractNumberTextBox.Clear();
+        OfficialContractNumberTextBox.Clear();
         ContractWorkDaysTextBox.Clear();
         FillExtension(null);
         ContractTransportDailyPriceTextBox.Clear();
@@ -644,7 +662,8 @@ internal sealed class ContractsController
             oldContract?.ProgramType ??
                 (TryGetSelectedTransportationProgramType(out var selectedProgramType)
                     ? selectedProgramType
-                    : throw new InvalidOperationException("Yeni sözleşme için taşıma programı seçilmelidir.")), extension);
+                    : throw new InvalidOperationException("Yeni sözleşme için taşıma programı seçilmelidir.")), extension,
+            ReadOfficialContractNumber(oldContract));
 
         var duplicateTarget = _contracts.FirstOrDefault(x =>
             string.Equals(
@@ -674,14 +693,15 @@ internal sealed class ContractsController
         }
         else
         {
-            var affectedPaymentPeriods = _progressHistory
+            var numberOnly = proposedContract.OfficialContractNumber != oldContract.OfficialContractNumber &&
+                proposedContract with { OfficialContractNumber = oldContract.OfficialContractNumber } == oldContract;
+            var affectedPayments = _progressHistory
                 .Where(x => IsHistoryForContract(x, oldContract))
                 .Where(x => x.PeriodDate.HasValue)
-                .Select(x => x.PeriodDate!.Value)
                 .ToArray();
 
-            if (affectedPaymentPeriods.Any(period =>
-                    period < proposedContract.StartDate || period > proposedContract.EndDate))
+            if (!numberOnly && affectedPayments.Any(payment => payment.PeriodDate!.Value < proposedContract.StartDate ||
+                payment.PeriodDate.Value > RouteServiceChangeService.EffectiveEnd(proposedContract, payment.RouteChanges)))
             {
                 ShowContractValidation(
                     "Sözleşme tarih aralığı bu sözleşmeye bağlı mevcut hakediş dönemlerini kapsamalıdır. " +
@@ -701,8 +721,17 @@ internal sealed class ContractsController
                 x.ContractorTaxOrIdentityNumber,
                 x.ContractNumber, x.ProgramType, x.ContractAmount, x.ContractDate)).ToArray();
 
-            var proposedHistories = ProgressPaymentPropagationService.RecalculateForContractChange(
-                _progressHistory.ToArray(), routeData, oldContract, proposedContract, _calculationConstants);
+            var proposedHistories = numberOnly
+                ? _progressHistory.ToArray()
+                : ProgressPaymentPropagationService.RecalculateForContractChange(
+                    _progressHistory.ToArray(), routeData, oldContract, proposedContract, _calculationConstants);
+            if (proposedContract.OfficialContractNumber != oldContract.OfficialContractNumber &&
+                _historyCorrectionTargetId is Guid officialNumberCorrection)
+            {
+                proposedHistories = proposedHistories.Select(payment => IsOperationPayment(payment, officialNumberCorrection)
+                    ? payment with { OfficialContractNumber = proposedContract.DocumentContractNumber ?? string.Empty }
+                    : payment).ToArray();
+            }
             var proposedTargetPayment = _historyCorrectionTargetId is Guid targetId
                 ? proposedHistories.FirstOrDefault(x => IsOperationPayment(x, targetId))
                 : null;
@@ -1112,18 +1141,27 @@ internal ContractWorkNameConverter _contractWorkNameConverter = new();
         new EditorFieldValue(StartDatePicker.Text,SelectedDate:StartDatePicker.SelectedDate,IsDateValid:HasValidTenderDateText(StartDatePicker)),
         new EditorFieldValue(EndDatePicker.Text,SelectedDate:EndDatePicker.SelectedDate,IsDateValid:HasValidTenderDateText(EndDatePicker)),
         new EditorFieldValue(TenderDatePicker.Text,SelectedDate:TenderDatePicker.SelectedDate,IsDateValid:HasValidTenderDateText(TenderDatePicker)),
-        new EditorFieldValue(ContractDatePicker.Text,SelectedDate:ContractDatePicker.SelectedDate,IsDateValid:HasValidTenderDateText(ContractDatePicker)));
+        new EditorFieldValue(ContractDatePicker.Text,SelectedDate:ContractDatePicker.SelectedDate,IsDateValid:HasValidTenderDateText(ContractDatePicker)),
+        new EditorFieldValue(OfficialContractNumberTextBox.Text));
     internal void ClearArchivedContractInputs() { _editingContractTender=null;ClearContractFormOnly();ClearContractValidationVisuals();
 ContractStatusTextBlock.Text="Arşiv sözleşmesi güncellendi; giriş alanları temizlendi."; }
     internal void ObserveContractTraceChanges(Action refresh)=>ContractAmountTextBox.TextChanged+=(_,_)=>refresh();
     internal void ClearContractAmountValidation()=>ClearInvalid(ContractAmountTextBox);
-    internal IEnumerable<string?> ReadOpenDefinitionFields()=>new[]{TenderNumberTextBox.Text};
+    internal IEnumerable<string?> ReadOpenDefinitionFields()=>new[]{TenderNumberTextBox.Text, OfficialContractNumberTextBox.Text};
+
+    private string? ReadOfficialContractNumber(ContractDraftData? previous)
+    {
+        var entered = OfficialContractNumberTextBox.Text.Trim();
+        return string.Equals(entered, previous?.DocumentContractNumber ?? string.Empty, StringComparison.Ordinal)
+            ? previous?.OfficialContractNumber : entered;
+    }
 
     private void FillExtension(ContractExtension? extension)
     {
         _view.ContractExtensionCheckBox.IsChecked = extension is not null;
         _view.ExtensionApprovalDatePicker.SelectedDate = extension?.ApprovalDate.ToDateTime(TimeOnly.MinValue);
         _view.ExtensionApprovalNumberTextBox.Text = extension?.ApprovalNumber ?? string.Empty;
+        _view.ExtensionApprovalAuthorityTextBox.Text = extension?.ApprovalAuthority ?? string.Empty;
         _view.ExtensionWorkDaysTextBox.Text = extension?.WorkDays.ToString(CultureInfo.CurrentCulture) ?? string.Empty;
         _view.ExtensionEndDatePicker.SelectedDate = extension?.ApprovedEndDate.ToDateTime(TimeOnly.MinValue);
     }
@@ -1141,7 +1179,9 @@ ContractStatusTextBlock.Text="Arşiv sözleşmesi güncellendi; giriş alanları
             DateOnly.FromDateTime(ending) <= endDate)
             return false;
 
-        extension = new ContractExtension(DateOnly.FromDateTime(approval), number, days, DateOnly.FromDateTime(ending));
+        var authority = _view.ExtensionApprovalAuthorityTextBox.Text.Trim();
+        extension = new ContractExtension(DateOnly.FromDateTime(approval), number, days, DateOnly.FromDateTime(ending),
+            authority.Length == 0 ? null : authority);
         return true;
     }
 }

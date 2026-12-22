@@ -11,29 +11,42 @@ namespace OzelEgitimHakedis.Wpf;
 
 internal static partial class OehsOfficialDocumentFactory
 {
-    private static FixedPage BuildKabulTutanagi(OehsOfficialDocumentContext c)
+    private const string AcceptanceTitle = "HİZMET İŞLERİ KABUL TUTANAĞI";
+
+    private static FixedPage[] BuildAcceptancePages(OehsOfficialDocumentContext c)
+    {
+        var extensions = c.GetExtensions();
+        var extensionText = extensions.Count switch
+        {
+            0 => "Yoktur",
+            1 when extensions[0] is { ApprovalDate: { } date, Routes.Length: 0, WorkDays: { } days } extension
+                => $"{date:dd.MM.yyyy} tarihli ve {extension.ApprovalNumber} sayılı " +
+                    $"{(string.IsNullOrWhiteSpace(extension.ApprovalAuthority) ? "Makam Oluru" : extension.ApprovalAuthority + " onayı")} " +
+                    $"ile {days.ToString(Turkish)} iş günü süre uzatımı verilmiştir.",
+            _ => string.Join("\n", extensions.Select(FormatExtensionEntry))
+        };
+        var extensionHeight = extensions.Count == 0 ? 34.6 : Math.Clamp(extensions.Count * 23d + 6, 52, 140);
+        var needsAppendix = extensions.Count > 5 || DecisionTextHeight(extensionText, OfficialPageLayouts.Acceptance.Width - 326, 11.4) > extensionHeight - 8;
+        var main = BuildKabulTutanagi(c, extensions, needsAppendix ? DecisionAppendixReference : extensionText,
+            needsAppendix ? 34.6 : extensionHeight);
+        return needsAppendix
+            ? new[] { main }.Concat(BuildDecisionAppendix(c, AcceptanceTitle,
+                new[] { (Title: "Süre Uzatım Kararları", Entries: extensions.Select(FormatExtensionEntry)) })).ToArray()
+            : new[] { main };
+    }
+
+    private static FixedPage BuildKabulTutanagi(OehsOfficialDocumentContext c, IReadOnlyList<OfficialExtensionDecision> extensions,
+        string extensionText, double extensionHeight)
     {
         var page = NewPage();
         var layout = OfficialPageLayouts.Acceptance;
         var x = layout.Left;
         var w = layout.Width;
         // The transparent outer rule is drawn after the cells so its full width remains visible.
-        AddText(page, "HİZMET İŞLERİ KABUL TUTANAĞI", x, layout.TitleTop, w, 22, 15.36, true, TextAlignment.Center);
+        AddText(page, AcceptanceTitle, x, layout.TitleTop, w, 22, 15.36, true, TextAlignment.Center);
 
-        var extensions = c.GetExtensions();
         var effectiveEnd = extensions.Select(extension => (DateOnly?)extension.EndDate)
             .Append(c.ContractEndDate).Max();
-        var extensionText = extensions.Count switch
-        {
-            0 => "Yoktur",
-            1 when extensions[0] is { ApprovalDate: { } date, Routes.Length: 0, WorkDays: { } days } extension
-                => $"{date:dd.MM.yyyy} tarihli ve {extension.ApprovalNumber} sayılı Makam Oluru ile {days.ToString(Turkish)} iş günü süre uzatımı verilmiştir.",
-            _ => string.Join("\n", extensions.Select(extension =>
-                $"{(extension.Routes.Length == 0 ? "" : $"Hat {extension.Routes} · ")}" +
-                $"{FormatDate(extension.ApprovalDate)} / {extension.ApprovalNumber} · " +
-                $"{FormatExtensionWorkDays(extension)} · {FormatDate(extension.EndDate)}"))
-        };
-        var extensionHeight = extensions.Count == 0 ? 34.6 : Math.Clamp(extensions.Count * 23d + 6, 52, 140);
         var servicePeriod = ProgressPaymentAcceptancePeriodService.BuildServicePeriod(
             c.PeriodDate ?? c.GeneratedDate,
             c.ContractStartDate,
@@ -45,9 +58,9 @@ internal static partial class OehsOfficialDocumentFactory
         {
             ("İşin adı", BuildWorkTitle(c, includeStudentSuffix: true), 118),
             ("Yüklenicinin adı/ticari unvanı", c.ContractorName, 34.6),
-            ("Sözleşme tarihi", FormatDate(c.ContractDate), 34.6),
+            ("Sözleşme tarihi ve no.su", FormatContractDateAndNumber(c), 34.6),
             ("Sözleşme bedeli", FormatMoney(c.ContractAmount), 34.6),
-            ("Sözleşmeye göre işin süresi (takvim günü)", FormatAcceptanceDuration(c), 34.6),
+            ("Sözleşmeye göre işin süresi", FormatWorkDays(c), 34.6),
             ("Sözleşmeye göre işin bitirilmesi gereken tarih", FormatDate(endDate), 34.6),
             ("Varsa süre uzatımları", extensionText, extensionHeight),
             ("Süre uzatımı dahil işin bitirilmesi gereken tarih", FormatDate(effectiveEnd), 34.6),

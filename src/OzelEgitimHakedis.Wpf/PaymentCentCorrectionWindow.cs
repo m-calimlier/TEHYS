@@ -9,10 +9,11 @@ namespace OzelEgitimHakedis.Wpf;
 internal sealed class PaymentCentCorrectionWindow : Window
 {
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+    private const int IncomeTaxIndex = 8;
     private static readonly string[] Labels =
     [
         "Brüt tutar", "KDV tevkifatı", "Damga vergisi", "Vergi borcu", "Denetim cezası", "SGK kesintisi",
-        "Asgari ücret desteği", "Fiyat farkı teminatı", "Gelir / kurumlar vergisi", "İdare makinesi kiraları",
+        "Asgari ücret desteği", "Fiyat farkı teminatı", TransportIncomeTaxNotice.Label, "İdare makinesi kiraları",
         "Gecikme cezası", "Avans mahsubu", "İcra borcu", "Diğer kesintiler", "Net ödeme"
     ];
 
@@ -44,19 +45,28 @@ internal sealed class PaymentCentCorrectionWindow : Window
             Margin = new Thickness(0, 6, 0, 12), TextWrapping = TextWrapping.Wrap
         });
 
-        var editors = new List<TextBox>();
+        var editors = new TextBox?[Labels.Length];
         var preview = new List<TextBlock>();
         for (var i = 0; i < Labels.Length; i++)
         {
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 3) };
             var amount = new TextBlock { Width = 135, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            var editor = new TextBox { Width = 90, ToolTip = "Düzeltme tutarı (TL)" };
             DockPanel.SetDock(amount, Dock.Right);
-            DockPanel.SetDock(editor, Dock.Right);
             row.Children.Add(amount);
-            row.Children.Add(editor);
-            row.Children.Add(new Label { Content = Labels[i], Target = editor });
-            editors.Add(editor);
+            if (i == IncomeTaxIndex)
+            {
+                var info = TransportIncomeTaxNotice.CreateButton(this, $"{Labels[i]} (GVK m. 42)");
+                info.HorizontalAlignment = HorizontalAlignment.Left;
+                row.Children.Add(info);
+            }
+            else
+            {
+                var editor = new TextBox { Width = 90, ToolTip = "Düzeltme tutarı (TL)" };
+                DockPanel.SetDock(editor, Dock.Right);
+                row.Children.Add(editor);
+                row.Children.Add(new Label { Content = Labels[i], Target = editor });
+                editors[i] = editor;
+            }
             preview.Add(amount);
             panel.Children.Add(row);
         }
@@ -90,10 +100,10 @@ internal sealed class PaymentCentCorrectionWindow : Window
                 return;
             }
             ShowAmounts(initial);
-            var deltas = new decimal[editors.Count];
+            var deltas = new decimal[editors.Length];
             for (var i = 0; i < deltas.Length; i++)
             {
-                var text = editors[i].Text;
+                var text = editors[i]?.Text;
                 if (string.IsNullOrWhiteSpace(text)) continue;
                 if (!TurkishMoneyInput.TryParseCents(text, out deltas[i]))
                 {
@@ -118,12 +128,13 @@ internal sealed class PaymentCentCorrectionWindow : Window
             }
         }
 
-        foreach (var editor in editors)
+        foreach (var editor in editors.OfType<TextBox>())
             editor.TextChanged += (_, _) => Refresh();
-        reset.IsEnabled = inputs.Any(input => input.CentAdjustments is not null);
+        var resetResults = inputs.Select(input => PaymentCentAllocationService.Reset(input.CentAdjustments)).ToArray();
+        reset.IsEnabled = inputs.Where((input, index) => input.CentAdjustments != resetResults[index]).Any();
         reset.Click += (_, _) =>
         {
-            Results = new PaymentCentAdjustments?[inputs.Count];
+            Results = resetResults;
             DialogResult = true;
         };
         apply.Click += (_, _) =>

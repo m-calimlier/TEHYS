@@ -95,7 +95,7 @@ internal static class PaymentCreationWorkflow
 
             var identity = OehsIdentityService.NormalizeIdentity(route.ContractorTaxOrIdentityNumber);
             var contractor = FindContractor(identity, route.ProgramType);
-            var input = row with
+            var input = TransportIncomeTaxPolicy.ForNewPayment(row) with
             {
                 ContractAmount = route.ContractAmount ?? contract.ContractAmount,
                 IsVatExempt = contractor?.VatExempt ?? contract.VatExempt,
@@ -137,7 +137,9 @@ internal static class PaymentCreationWorkflow
                 identity,
                 BatchId: batchId,
                 BatchDisplayName: batchDisplayName,
-                BatchRouteNumbers: batchRouteNumbers, Extension: contract.Extension, RouteChanges: changes);
+                BatchRouteNumbers: batchRouteNumbers, Extension: contract.Extension, RouteChanges: changes,
+                BaseTransportDailyPrice: route.DailyPrice, BaseGuideDailyPrice: hasGuide ? route.GuideDailyPrice : null,
+                OfficialContractNumber: contract.DocumentContractNumber ?? string.Empty);
 
             var validationErrors = ProgressPaymentValidationService.ValidateCreation(
                 data, contract,
@@ -174,13 +176,26 @@ internal static class PaymentCreationWorkflow
             request.ContractorName, route.TenderNumber, contract.ContractNumber, contract.TenderDate,
             route.ContractDate ?? contract.ContractDate, contract.StartDate, contract.EndDate,
             request.BankAccountNumber, OehsIdentityService.NormalizeIdentity(route.ContractorTaxOrIdentityNumber),
-            BatchId: batchId, BatchDisplayName: batchName, BatchRouteNumbers: batchNumbers, Extension: metadata is null ? contract.Extension : metadata.Extension, RouteChanges: metadata?.RouteChanges);
-        return PrepareSingle(data, contract, route, candidate, constants, request.EditingId.HasValue, request.Archived);
+            BatchId: batchId, BatchDisplayName: batchName, BatchRouteNumbers: batchNumbers, Extension: metadata is null ? contract.Extension : metadata.Extension, RouteChanges: metadata?.RouteChanges,
+            BaseTransportDailyPrice: metadata?.BaseTransportDailyPrice, BaseGuideDailyPrice: metadata?.BaseGuideDailyPrice,
+            OfficialContractNumber: metadata is null ? contract.DocumentContractNumber ?? string.Empty : metadata.OfficialContractNumber);
+        var originalCalculation = (request.EditingId.HasValue || request.Archived) && metadata is not null &&
+            metadata.Input == request.Input && (metadata.Calculation.Deductions.IncomeTax != 0m ||
+                metadata.Input.AdditionalDeductions is { IncomeTaxRate: not 0m } ||
+                metadata.Input.CentAdjustments is { IncomeTax: not 0m })
+            ? metadata.Calculation
+            : null;
+        return PrepareSingle(data, contract, route, candidate, constants, request.EditingId.HasValue, request.Archived,
+            originalCalculation);
     }
 
     public static PreparedPayments PrepareSingle(OehsApplicationData data, ContractDraftData contract, RouteData route,
-        ProgressPaymentHistoryData candidate, ProgressPaymentCalculationConstants constants, bool editing, bool archived)
+        ProgressPaymentHistoryData candidate, ProgressPaymentCalculationConstants constants, bool editing, bool archived,
+        ProgressPaymentCalculation? originalCalculation = null)
     {
+        if (!editing && !archived)
+            candidate = candidate with { Input = TransportIncomeTaxPolicy.ForNewPayment(candidate.Input) };
+
         if (!editing && !archived && candidate.PeriodDate is { } date)
         {
             var month = RouteServiceChangeService.FindPeriod(contract, route.ServiceChanges, date);
@@ -198,6 +213,8 @@ internal static class PaymentCreationWorkflow
                 candidate = candidate with
                 {
                     Input = input, RouteChanges = changes,
+                    BaseTransportDailyPrice = route.DailyPrice,
+                    BaseGuideDailyPrice = route.ProgramType == TransportationProgramType.SpecialEducation ? route.GuideDailyPrice : null,
                     PeriodDate = date > month.EndDate ? month.EndDate : date
                 };
             }
@@ -206,7 +223,7 @@ internal static class PaymentCreationWorkflow
         var errors = archived ? Array.Empty<string>()
             : ProgressPaymentValidationService.ValidateCreation(data, contract, route, candidate, editing);
         return errors.Count > 0 ? new(Array.Empty<ProgressPaymentHistoryData>(), errors)
-            : new(new[]{candidate with { Calculation = ProgressPaymentCalculator.Calculate(candidate.Input, constants) }}, Array.Empty<string>());
+            : new(new[]{candidate with { Calculation = originalCalculation ?? ProgressPaymentCalculator.Calculate(candidate.Input, constants) }}, Array.Empty<string>());
     }
 
     public static bool Commit(ObservableCollection<ProgressPaymentHistoryData> history,

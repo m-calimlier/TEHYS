@@ -367,17 +367,23 @@
                         <TextBox x:Name="ContractWorkDaysTextBox" Height="34" Style="{StaticResource FieldTextBox}" TabIndex="5" ToolTip="Toplam sözleşme iş günü. Bilinmiyorsa boş bırakın veya 0 girin; takvim günü ile karıştırmayın."/>
                     </StackPanel>
                 </Grid>
+                <StackPanel Margin="0,10,0,0">
+                    <TextBlock Text="Resmî sözleşme numarası (varsa)" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/>
+                    <TextBox x:Name="OfficialContractNumberTextBox" Height="34" MaxLength="100" HorizontalAlignment="Left"
+                             MinWidth="210" Style="{StaticResource FieldTextBox}" TabIndex="6"/>
+                </StackPanel>
                 <CheckBox x:Name="ContractExtensionCheckBox" Content="Süre uzatımı var" Margin="0,10,0,6"/>
-                <UniformGrid Columns="4" Margin="0,0,0,6" IsEnabled="{Binding IsChecked, ElementName=ContractExtensionCheckBox}">
+                <UniformGrid Columns="5" Margin="0,0,0,6" IsEnabled="{Binding IsChecked, ElementName=ContractExtensionCheckBox}">
                     <StackPanel Margin="0,0,8,0"><TextBlock Text="Olur tarihi" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="ExtensionApprovalDatePicker" Style="{StaticResource FieldDatePicker}"/></StackPanel>
                     <StackPanel Margin="0,0,8,0"><TextBlock Text="Olur sayısı" Style="{StaticResource FieldLabel}"/><TextBox x:Name="ExtensionApprovalNumberTextBox" Style="{StaticResource FieldTextBox}"/></StackPanel>
+                    <StackPanel Margin="0,0,8,0"><TextBlock Text="Olur makamı (isteğe bağlı)" Style="{StaticResource FieldLabel}" TextWrapping="Wrap"/><TextBox x:Name="ExtensionApprovalAuthorityTextBox" Style="{StaticResource FieldTextBox}"/></StackPanel>
                     <StackPanel Margin="0,0,8,0"><TextBlock Text="Uzatım iş günü" Style="{StaticResource FieldLabel}"/><TextBox x:Name="ExtensionWorkDaysTextBox" Style="{StaticResource FieldTextBox}"/></StackPanel>
                     <StackPanel><TextBlock Text="Onaylı yeni bitiş" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="ExtensionEndDatePicker" Style="{StaticResource FieldDatePicker}"/></StackPanel>
                 </UniformGrid>
                 <TextBlock Text="Bedel, günlük fiyat ve sözleşme tarihi hat kartından; KDV istisnası firma kartından alınır." Style="{StaticResource CardSubtitle}" TextWrapping="Wrap" Margin="0,10,0,0"/>
                 <TextBlock x:Name="ContractStatusTextBlock" Margin="0,8,0,0" Foreground="{StaticResource Blue600Brush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 <WrapPanel Margin="0,12,0,0">
-                    <Button x:Name="SaveContractButton" Content="İHALEYİ KAYDET" Click="SaveContractButton_Click" Style="{StaticResource ModernButton}" Height="36" MinWidth="165" Margin="0,0,8,6" TabIndex="6"/>
+                    <Button x:Name="SaveContractButton" Content="İHALEYİ KAYDET" Click="SaveContractButton_Click" Style="{StaticResource ModernButton}" Height="36" MinWidth="165" Margin="0,0,8,6" TabIndex="7"/>
                     <Button x:Name="CancelContractEditButton" Content="DÜZENLEMEYİ İPTAL ET" Click="CancelContractEditButton_Click" Style="{StaticResource SecondaryButton}" Height="36" MinWidth="175" Margin="0,0,8,6" Visibility="Collapsed"/>
                     <Button x:Name="ClearContractButton" Content="FORMU TEMİZLE" Click="ClearContractButton_Click" Style="{StaticResource SecondaryButton}" Height="36" MinWidth="140" Margin="0,0,0,6"/>
                 </WrapPanel>
@@ -641,7 +647,7 @@
                                                 <TextBlock x:Name="CalculationStatusTextBlock" Style="{StaticResource ValidationText}" Margin="0,4,0,6"/>
                                                 <Grid x:Name="SinglePaymentFieldsGrid">
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="145"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
-                                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                                     <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="4" Text="Dönemsel hakediş girdileri" Foreground="#B9CBDA" FontSize="11.5" Margin="0,6"/>
                                                     <TextBlock x:Name="WorkDaysLabel" TextWrapping="Wrap" Grid.Row="1" Grid.Column="0" Text="Hakediş Gün Sayısı" Foreground="#D8E4EF" Style="{StaticResource FieldLabel}" Margin="0,5"/>
                                                     <TextBox x:Name="WorkDaysTextBox" Grid.Row="1" Grid.Column="1" Margin="6" Style="{StaticResource PremiumFieldTextBox}" ToolTip="Seçilen ayda fiilen verilen taşıma hizmetinin iş gününü girin."/>
@@ -690,6 +696,7 @@
                                                     <TextBlock x:Name="ManualAdditionalGuaranteeLabel" Grid.Row="8" Grid.Column="0" Text="Ek Kesin Teminat (Hesaplanan)" Foreground="#D8E4EF" Style="{StaticResource FieldLabel}" Margin="0,4.5"/>
                                                     <TextBox x:Name="ManualAdditionalGuaranteeTextBox" Grid.Row="8" Grid.Column="1" Margin="4.5" Style="{StaticResource PremiumFieldTextBox}" Text="0,00 ₺" IsReadOnly="True" ToolTip="Tutar seçili programın kaynak Excel formülüne göre hesaplanır; elle giriş kullanılmaz."/>
                                                     <TextBlock x:Name="GuaranteeRuleHintTextBlock" Grid.Row="8" Grid.Column="2" Grid.ColumnSpan="2" Text="Temel Eğitim/Ortaöğretim Taşıma: I × %6 • Özel Eğitim Taşıma: (I × %6) + (R × %6)" Foreground="#FFD180" TextWrapping="Wrap" VerticalAlignment="Center" Margin="7,4.5"/>
+                                                    <Button Grid.Row="9" Grid.ColumnSpan="4" Content="Hat kesintilerini düzenle" Click="AdditionalDeductions_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,6,0,0"/>
                                                 </Grid>
                                                 <Border x:Name="MultiRouteEntryBorder" Visibility="Collapsed" Style="{StaticResource Card}" Padding="7" Margin="4.5,7,0,0">
                                                     <StackPanel>
@@ -768,6 +775,13 @@
                                                                 <DataGridTextColumn Header="Hat No" Binding="{Binding RouteNumber}" IsReadOnly="True" Width="65"/>
                                                                 <DataGridTextColumn Header="Hattın Adı" Binding="{Binding RouteName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="170"/>
 <DataGridTextColumn Header="Ele Geçen" Binding="{Binding NetPayableText}" IsReadOnly="True" Width="125"/>
+                                                                <DataGridTemplateColumn Header="Hat kesintileri" Width="115" IsReadOnly="True">
+                                                                    <DataGridTemplateColumn.CellTemplate>
+                                                                        <DataTemplate>
+                                                                            <Button Content="Düzenle" Click="AdditionalDeductions_Click" Padding="5,2" ToolTip="{Binding RouteDisplayText, StringFormat={}{0} kesintilerini düzenle}"/>
+                                                                        </DataTemplate>
+                                                                    </DataGridTemplateColumn.CellTemplate>
+                                                                </DataGridTemplateColumn>
                                                                 <DataGridTextColumn Header="Hakediş Gün Sayısı" Binding="{Binding WorkDays, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" Width="110"/>
                                                                 <DataGridTextColumn Header="Taşıma Günlük Fiyatı" Binding="{Binding DailyPrice, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource TurkishMoneyConverter}, ValidatesOnExceptions=True, NotifyOnValidationError=True}" IsReadOnly="False" Width="112"/>
                                                                 <DataGridTextColumn Header="Taşıma İskonto" Binding="{Binding DiscountAmount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource TurkishMoneyConverter}, ValidatesOnExceptions=True, NotifyOnValidationError=True}" Width="105"/>
@@ -860,7 +874,6 @@
                                             <TextBlock Text="İŞLEMLER" Foreground="{StaticResource Gold500Brush}" FontSize="11.5" FontWeight="Bold"/>
                                             <TextBlock Text="Girdi ve hesap özetini kontrol ettikten sonra işlemi seçin." Style="{StaticResource CardSubtitle}" Margin="0,3,0,6"/>
                                             <WrapPanel>
-                                                <Button Content="Ek kesintiler" Click="AdditionalDeductions_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"/>
                                                 <Button Content="Kuruş düzeltmesi" Click="CentCorrection_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"/>
                                                 <Button Content="Kesinti düzeltmesi (eski)" Click="DeductionAdjustments_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"/>
                                                 <Button Content="Dönem içi değişiklik" Click="HybridPeriodChange_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" ToolTip="Seçili hattın taşıma ve rehber gün, fiyat ve fiyat farkı bölümlerini düzenleyin."/>
@@ -924,6 +937,10 @@
                 <StackPanel><TextBlock Text="Yıllık artış tutarı" Style="{StaticResource FieldLabel}"/><TextBox x:Name="IncreaseAnnualTextBox" Style="{StaticResource FieldTextBox}"/></StackPanel>
                 <StackPanel><TextBlock Text="Yürürlük tarihi" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="IncreaseEffectiveDatePicker" Style="{StaticResource FieldDatePicker}"/></StackPanel>
             </UniformGrid>
+            <StackPanel Margin="0,0,0,6" IsEnabled="{Binding IsChecked, ElementName=RouteIncreaseCheckBox}">
+                <TextBlock Text="Olur makamı (isteğe bağlı)" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="IncreaseApprovalAuthorityTextBox" Style="{StaticResource FieldTextBox}"/>
+            </StackPanel>
             <TextBlock x:Name="RouteStatusTextBlock" Foreground="#C5D7E7" TextWrapping="Wrap" Margin="0,10,0,0"/>
             <WrapPanel Margin="0,12,0,0">
                 <Button x:Name="AddRouteButton" Content="HAT KAYDET" Click="AddRouteButton_Click" Style="{StaticResource ModernButton}" Height="36" MinWidth="165" Margin="0,0,8,6" TabIndex="9"/>
@@ -937,7 +954,7 @@
                 <StackPanel><TextBlock Text="Hat no, hat adı veya yüklenici ara" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/><TextBox x:Name="RouteSearchTextBox" Height="34" Style="{StaticResource FieldTextBox}" TextChanged="RouteSearch_TextChanged"/></StackPanel>
                 <TextBlock x:Name="RouteCountTextBlock" Grid.Column="1" Foreground="#C5D7E7" Margin="14,0,0,0" FontWeight="SemiBold" VerticalAlignment="Bottom"/>
             </Grid>
-            <ItemsControl x:Name="RoutesListBox"><ItemsControl.ItemTemplate><DataTemplate>
+            <ItemsControl x:Name="RoutesListBox" Tag="{Binding SelectedItem, ElementName=RouteTenderListBox}"><ItemsControl.ItemTemplate><DataTemplate>
                 <Border Background="#132541" BorderBrush="#384C64" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,4"><Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,14,0">
@@ -949,7 +966,33 @@
                     </StackPanel>
                     <WrapPanel Grid.Column="1" VerticalAlignment="Center">
                         <Button Content="DÜZENLE" Tag="{Binding}" Click="EditRouteButton_Click" Style="{StaticResource SecondaryButton}" Height="34" MinWidth="90" Margin="0,0,6,4"/>
-                        <Button Content="Artış ve uzatım" Tag="{Binding}" Click="RouteServiceChanges_Click" Style="{StaticResource SecondaryButton}" Height="34" Margin="0,0,6,4"/>
+                        <Button Tag="{Binding}" CommandParameter="Increase" Click="RouteServiceChanges_Click" Height="34" Margin="0,0,6,4">
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                                <Setter Property="Content" Value="Artış"/>
+                                <Style.Triggers><DataTrigger Binding="{Binding HasApprovedIncrease}" Value="True">
+                                    <Setter Property="Content" Value="Artış ✓"/>
+                                    <Setter Property="Foreground" Value="#F5CB79"/>
+                                    <Setter Property="BorderBrush" Value="#F5CB79"/>
+                                </DataTrigger></Style.Triggers>
+                            </Style></Button.Style>
+                        </Button>
+                        <Button Tag="{Binding}" CommandParameter="Extension" Click="RouteServiceChanges_Click" Height="34" Margin="0,0,6,4">
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                                <Setter Property="Content" Value="Süre Uzatımı"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasApprovedExtension}" Value="True">
+                                        <Setter Property="Content" Value="Süre Uzatımı ✓"/>
+                                        <Setter Property="Foreground" Value="#92E4D0"/>
+                                        <Setter Property="BorderBrush" Value="#92E4D0"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Tag.HasApprovedExtension, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                        <Setter Property="Content" Value="Süre Uzatımı ✓"/>
+                                        <Setter Property="Foreground" Value="#92E4D0"/>
+                                        <Setter Property="BorderBrush" Value="#92E4D0"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style></Button.Style>
+                        </Button>
                         <Button Content="SİL" Tag="{Binding}" Click="RemoveRouteButton_Click" Style="{StaticResource SecondaryButton}" Height="34" MinWidth="55" Margin="0,0,0,4"/>
                     </WrapPanel>
                 </Grid></Border>

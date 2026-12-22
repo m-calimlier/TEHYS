@@ -79,6 +79,7 @@ internal interface IContractsView { Window Owner { get; }
     System.Windows.Controls.TextBlock ContractEditorTitleTextBlock { get; }
     System.Windows.Controls.TextBlock ContractEndSummaryTextBlock { get; }
     System.Windows.Controls.TextBox ContractNumberTextBox { get; }
+    System.Windows.Controls.TextBox OfficialContractNumberTextBox { get; }
     System.Windows.Controls.TextBlock ContractStartSummaryTextBlock { get; }
     System.Windows.Controls.TextBlock ContractStatusSummaryTextBlock { get; }
     System.Windows.Controls.TextBlock ContractStatusTextBlock { get; }
@@ -95,6 +96,7 @@ internal interface IContractsView { Window Owner { get; }
     System.Windows.Controls.CheckBox ContractExtensionCheckBox { get; }
     System.Windows.Controls.DatePicker ExtensionEndDatePicker { get; }
     System.Windows.Controls.TextBox ExtensionApprovalNumberTextBox { get; }
+    System.Windows.Controls.TextBox ExtensionApprovalAuthorityTextBox { get; }
     System.Windows.Controls.TextBox ExtensionWorkDaysTextBox { get; }
     System.Windows.Controls.CheckBox ContractorVatExemptCheckBox { get; }
     System.Windows.Controls.ItemsControl ContractsListBox { get; }
@@ -141,6 +143,7 @@ internal sealed class ContractsView(MainWindow window) : IContractsView
     public System.Windows.Controls.TextBlock ContractEditorTitleTextBlock => window.ContractEditorTitleTextBlock;
     public System.Windows.Controls.TextBlock ContractEndSummaryTextBlock => window.ContractEndSummaryTextBlock;
     public System.Windows.Controls.TextBox ContractNumberTextBox => window.ContractNumberTextBox;
+    public System.Windows.Controls.TextBox OfficialContractNumberTextBox => window.OfficialContractNumberTextBox;
     public System.Windows.Controls.TextBlock ContractStartSummaryTextBlock => window.ContractStartSummaryTextBlock;
     public System.Windows.Controls.TextBlock ContractStatusSummaryTextBlock => window.ContractStatusSummaryTextBlock;
     public System.Windows.Controls.TextBlock ContractStatusTextBlock => window.ContractStatusTextBlock;
@@ -157,6 +160,7 @@ internal sealed class ContractsView(MainWindow window) : IContractsView
     public System.Windows.Controls.CheckBox ContractExtensionCheckBox => window.ContractExtensionCheckBox;
     public System.Windows.Controls.DatePicker ExtensionEndDatePicker => window.ExtensionEndDatePicker;
     public System.Windows.Controls.TextBox ExtensionApprovalNumberTextBox => window.ExtensionApprovalNumberTextBox;
+    public System.Windows.Controls.TextBox ExtensionApprovalAuthorityTextBox => window.ExtensionApprovalAuthorityTextBox;
     public System.Windows.Controls.TextBox ExtensionWorkDaysTextBox => window.ExtensionWorkDaysTextBox;
     public System.Windows.Controls.CheckBox ContractorVatExemptCheckBox => window.ContractorVatExemptCheckBox;
     public System.Windows.Controls.ItemsControl ContractsListBox => window.ContractsListBox;
@@ -766,6 +770,7 @@ internal interface IRoutesView { Window Owner { get; }
     System.Windows.Controls.TextBox IncreaseAnnualTextBox { get; }
     System.Windows.Controls.DatePicker IncreaseEffectiveDatePicker { get; }
     System.Windows.Controls.TextBox RouteSearchTextBox { get; }
+    System.Windows.Controls.TextBox IncreaseApprovalAuthorityTextBox { get; }
     System.Windows.Controls.TextBlock RouteSelectedContractorTextBlock { get; }
     System.Windows.Controls.TextBlock RouteSelectedTenderTextBlock { get; }
     System.Windows.Controls.Border RouteSelectionCard { get; }
@@ -805,6 +810,7 @@ internal sealed class RoutesView(MainWindow window) : IRoutesView
     public System.Windows.Controls.TextBox IncreaseAnnualTextBox => window.IncreaseAnnualTextBox;
     public System.Windows.Controls.DatePicker IncreaseEffectiveDatePicker => window.IncreaseEffectiveDatePicker;
     public System.Windows.Controls.TextBox RouteSearchTextBox => window.RouteSearchTextBox;
+    public System.Windows.Controls.TextBox IncreaseApprovalAuthorityTextBox => window.IncreaseApprovalAuthorityTextBox;
     public System.Windows.Controls.TextBlock RouteSelectedContractorTextBlock => window.RouteSelectedContractorTextBlock;
     public System.Windows.Controls.TextBlock RouteSelectedTenderTextBlock => window.RouteSelectedTenderTextBlock;
     public System.Windows.Controls.Border RouteSelectionCard => window.RouteSelectionCard;

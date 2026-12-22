@@ -45,12 +45,14 @@ internal sealed record OehsOfficialDocumentContext(
     IReadOnlyList<RouteIncrease>? Increases = null,
     IReadOnlyList<RouteServiceChange>? RouteChanges = null,
     IReadOnlyList<OfficialExtensionDecision>? CombinedExtensions = null,
-    IReadOnlyList<OfficialIncreaseDecision>? CombinedIncreases = null)
+    IReadOnlyList<OfficialIncreaseDecision>? CombinedIncreases = null,
+    decimal? CumulativeAdvanceRecovery = null,
+    string? OfficialContractNumber = null)
 {
     internal IReadOnlyList<OfficialExtensionDecision> GetExtensions() =>
         CombinedExtensions ?? RouteServiceChangeService.Extensions(Extension, RouteChanges)
             .Select(change => new OfficialExtensionDecision(change.ApprovalDate, change.ApprovalNumber,
-                change.ApprovedWorkDays, change.EndDate!.Value))
+                change.ApprovedWorkDays, change.EndDate!.Value, ApprovalAuthority: change.ApprovalAuthority))
             .Distinct().ToArray();
 
     internal IReadOnlyList<OfficialIncreaseDecision> GetIncreases()
@@ -62,20 +64,25 @@ internal sealed record OehsOfficialDocumentContext(
             .Where(change => change.Kind is RouteServiceChangeKind.WorkIncrease or RouteServiceChangeKind.GuideWorkIncrease)
             .Distinct().ToArray();
         var current = changes.Select(change => new OfficialIncreaseDecision(
-            change.ApprovalDate, change.ApprovalNumber, change.AdditionalAmount));
+            change.ApprovalDate, change.ApprovalNumber, change.AdditionalAmount, change.ApprovalAuthority));
         var legacy = (Increases ?? Array.Empty<RouteIncrease>())
             .Where(increase => !changes.Any(change => change.Kind == RouteServiceChangeKind.WorkIncrease
                 && change.StartDate == increase.EffectiveDate))
             .Select(increase => new OfficialIncreaseDecision(
-                increase.ApprovalDate, increase.ApprovalNumber, increase.AnnualIncrease));
+                increase.ApprovalDate, increase.ApprovalNumber, increase.AnnualIncrease, increase.ApprovalAuthority));
         return current.Concat(legacy).ToArray();
     }
+
+    internal decimal GetCumulativeAdvanceRecovery() =>
+        CumulativeAdvanceRecovery ?? Calculation.Deductions.AdvanceRecovery;
 }
 
 internal sealed record OfficialExtensionDecision(
-    DateOnly? ApprovalDate, string ApprovalNumber, decimal? WorkDays, DateOnly EndDate, string Routes = "");
+    DateOnly? ApprovalDate, string ApprovalNumber, decimal? WorkDays, DateOnly EndDate,
+    string Routes = "", string? ApprovalAuthority = null);
 
-internal sealed record OfficialIncreaseDecision(DateOnly? ApprovalDate, string ApprovalNumber, decimal Amount);
+internal sealed record OfficialIncreaseDecision(
+    DateOnly? ApprovalDate, string ApprovalNumber, decimal Amount, string? ApprovalAuthority = null);
 
 internal enum OehsOfficialDocumentKind
 {
@@ -111,16 +118,20 @@ internal static partial class OehsOfficialDocumentFactory
         brush.Freeze();
         return brush;
     }
-    private static readonly Brush LightGray = new SolidColorBrush(Color.FromRgb(242, 242, 242));
+    private static readonly Brush LightGray = CreateFrozenTotalGray(242);
 
     public static FixedDocument BuildCombined(OehsOfficialDocumentContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return CreateDocument(
+        var service = BuildServiceReportPages(context);
+        var acceptance = BuildAcceptancePages(context);
+        return CreateDocument(new[]
+        {
             BuildHakedisRaporu(context),
-            BuildHizmetIsleriHakedisRaporu(context),
-            BuildKabulTutanagi(context),
-            BuildHakedisIcmali(context, 4));
+            service[0],
+            acceptance[0],
+            BuildHakedisIcmali(context, 4)
+        }.Concat(service.Skip(1)).Concat(acceptance.Skip(1)).ToArray());
     }
 
     public static IReadOnlyList<OehsOfficialDocumentOutput> BuildSeparate(OehsOfficialDocumentContext context)
@@ -137,12 +148,12 @@ internal static partial class OehsOfficialDocumentFactory
                 OehsOfficialDocumentKind.HizmetIsleriHakedisRaporu,
                 "Hizmet İşleri Hakediş Raporu",
                 "02_Hizmet_Isleri_Hakedis_Raporu",
-                CreateDocument(BuildHizmetIsleriHakedisRaporu(context))),
+                CreateDocument(BuildServiceReportPages(context))),
             new OehsOfficialDocumentOutput(
                 OehsOfficialDocumentKind.KabulTutanagi,
                 "Hizmet İşleri Kabul Tutanağı",
                 "03_Hizmet_Isleri_Kabul_Tutanagi",
-                CreateDocument(BuildKabulTutanagi(context))),
+                CreateDocument(BuildAcceptancePages(context))),
             new OehsOfficialDocumentOutput(
                 OehsOfficialDocumentKind.HakedisIcmali,
                 "Hakediş İcmali",
@@ -297,14 +308,15 @@ internal static partial class OehsOfficialDocumentFactory
     }
 
     private static string FormatWorkDays(OehsOfficialDocumentContext c) =>
-        c.ContractWorkDays > 0 ? $"{c.ContractWorkDays} Gün" : "-";
+        c.ContractWorkDays > 0 ? $"{c.ContractWorkDays.ToString(Turkish)} İş Günü" : "-";
 
-    private static string FormatAcceptanceDuration(OehsOfficialDocumentContext c) =>
-        c.ContractWorkDays <= 0
-            ? "-"
-            : c.ProgramType == TransportationProgramType.BasicOrSecondary
-                ? c.ContractWorkDays.ToString(Turkish)
-                : $"{c.ContractWorkDays} İş Günü";
+    private static string FormatContractDateAndNumber(OehsOfficialDocumentContext c)
+    {
+        var number = c.OfficialContractNumber?.Trim();
+        if (number is null && !c.ContractNumber.StartsWith("INTERNAL-", StringComparison.OrdinalIgnoreCase))
+            number = c.ContractNumber.Trim();
+        return $"{FormatDate(c.ContractDate)} / {(string.IsNullOrEmpty(number) ? "-" : number)}";
+    }
 
 
     private static string FormatDate(DateOnly? date) =>

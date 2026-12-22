@@ -7,6 +7,52 @@ namespace OzelEgitimHakedis.Wpf.Tests;
 public sealed class ApprovedPaymentChangesTests
 {
     [Fact]
+    public void BatchIncreaseKeepsIndividualPricesAndOnlyAppliesWhenAllSelectedRoutesAreValid()
+    {
+        var archive = ArchiveProgressEditorContextTests.CreateArchive();
+        var contract = archive.Contract;
+        var first = archive.Route with { DailyPrice = 100m };
+        var second = first with { RouteNumber = "02", DailyPrice = 180m };
+        var date = contract.StartDate.AddDays(10);
+        var kind = RouteServiceChangeKind.WorkIncrease;
+
+        var failed = RouteServiceChangeBatchWindow.Prepare(contract, kind, date, null, date, "OLUR-1", "Örnek Makam",
+            [new(first, 120m, 450m), new(second, 170m, 600m)], out var invalid);
+        Assert.NotNull(failed);
+        Assert.Empty(invalid);
+        Assert.Null(first.ServiceChanges);
+        Assert.Null(second.ServiceChanges);
+
+        Assert.Null(RouteServiceChangeBatchWindow.Prepare(contract, kind, date, null, date, "OLUR-1", "Örnek Makam",
+            [new(first, 120m, 450m), new(second, 200m, 600m)], out var valid));
+        Assert.Equal(2, valid.Count);
+        var firstChange = Assert.Single(valid[first]);
+        var secondChange = Assert.Single(valid[second]);
+        Assert.Equal(date, firstChange.StartDate);
+        Assert.Equal(date, secondChange.StartDate);
+        Assert.Equal("Örnek Makam", secondChange.ApprovalAuthority);
+        Assert.Equal(120m, firstChange.TransportDailyPrice);
+        Assert.Equal(200m, secondChange.TransportDailyPrice);
+    }
+
+    [Theory]
+    [InlineData(TransportationProgramType.SpecialEducation)]
+    [InlineData(TransportationProgramType.BasicOrSecondary)]
+    public void NextPeriodShowsPreviousApprovedRateAndDateAndKeepsCorrectCalculation(TransportationProgramType program)
+    {
+        var effective = new DateOnly(2026, 12, 31);
+        var old = new RouteIncrease(effective, "OLUR-1", 1200m, 1000m, effective);
+        var route = new RouteData("01", "Hat", 1000m, ProgramType: program, Increase: old);
+        var dates = new ProgressPaymentMonthOption(new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 31));
+        var changes = RouteServiceChangeService.Snapshot(route, dates.EndDate);
+        var rates = RouteServiceChangeService.RateIncreases(dates, route.DailyPrice, changes, guide: false);
+        Assert.Equal(new RouteServiceChangeService.RateIncrease(effective, 1000m, 1200m), Assert.Single(rates));
+        var draft = new ProgressPaymentInput(3, 1000m, 0, 0, 100000m, true, 0, 0, 0, ProgramType: program);
+        Assert.Null(RouteServiceChangeService.ApplyRates(draft, route, dates, changes, out var applied));
+        Assert.Equal(3600m, ProgressPaymentCalculator.Calculate(applied).ServiceAmount);
+    }
+
+    [Fact]
     public void ApprovedExtensionAddsJulyAndClipsAugustToTheApprovedDate()
     {
         var extension = new ContractExtension(new DateOnly(2026, 6, 25), "1", 25, new DateOnly(2026, 8, 5));

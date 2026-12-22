@@ -51,6 +51,7 @@ internal static class OehsCombinedDocumentContext
                 contexts.Sum(c => ProgressPaymentReportService.CalculateReportGross(c.Calculation, c.ReportTotals.CurrentTotal)),
                 reportDeductions),
             PreviousDeduction=contexts.Sum(c=>c.PreviousDeduction),
+            CumulativeAdvanceRecovery=contexts.Sum(c=>c.GetCumulativeAdvanceRecovery()),
             ReportTotals=new(contexts.Sum(c=>c.ReportTotals.CumulativeServiceAmount),contexts.Sum(c=>c.ReportTotals.CumulativePriceDifference),
                 contexts.Sum(c=>c.ReportTotals.CumulativeTotal),contexts.Sum(c=>c.ReportTotals.PreviousTotal),contexts.Sum(c=>c.ReportTotals.CurrentTotal))
                 {CurrentPriceDifference=contexts.Sum(c=>c.ReportTotals.CurrentPriceDifference),

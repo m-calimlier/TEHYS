@@ -24,7 +24,7 @@ public sealed partial class HakedisCreateHybridUiContractTests
                 var legacy = new DeductionBreakdown(0m, 0.01m, 0.01m, 0m, 0m, 0m, 0m);
                 row.LoadInput(row.CreateInput() with { DeductionAdjustments = legacy }, minimumWageSupportEnabled: true);
                 row.AcceptChanges();
-                var extra = new AdditionalDeductions(0.03m, 25m, 30m, 80m, 15m, 40m, 0.6m);
+                var extra = new AdditionalDeductions(0m, 25m, 30m, 80m, 15m, 40m, 0.6m);
                 var cents = new PaymentCentAdjustments(Gross: 0.01m, NetRounding: 0.01m);
                 row.SetAdditionalDeductions(extra);
                 row.SetCentAdjustments(cents);

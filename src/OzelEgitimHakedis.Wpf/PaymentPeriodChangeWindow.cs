@@ -49,13 +49,16 @@ internal sealed class PaymentPeriodChangeWindow : Window
     public PaymentPeriodChangeWindow(ProgressPaymentInput input, ProgressPaymentMonthOption period, string routeTitle,
         ProgressPaymentCalculationConstants? constants = null,
         IReadOnlyList<RouteServiceChangeService.RateSegment>? transportRates = null,
-        IReadOnlyList<RouteServiceChangeService.RateSegment>? guideRates = null)
+        IReadOnlyList<RouteServiceChangeService.RateSegment>? guideRates = null,
+        IReadOnlyList<RouteServiceChangeService.RateIncrease>? transportIncreases = null,
+        IReadOnlyList<RouteServiceChangeService.RateIncrease>? guideIncreases = null)
     {
         _original=input; _period=period; _constants=constants??ProgressPaymentCalculationConstants.Defaults;
         _transportRates = transportRates ?? Array.Empty<RouteServiceChangeService.RateSegment>();
         _guideRates = guideRates ?? Array.Empty<RouteServiceChangeService.RateSegment>();
         var approvedSplit = _transportRates.Count > 1 || _guideRates.Count > 1;
-        Title=(approvedSplit ? "İş artışı bilgisi — " : "Dönem içi değişiklik — ")+routeTitle;
+        var hasIncrease = approvedSplit || transportIncreases?.Count > 0 || guideIncreases?.Count > 0;
+        Title=(hasIncrease ? "İş artışı bilgisi — " : "Dönem içi değişiklik — ")+routeTitle;
         Width=920; Height=710; MinWidth=650; MinHeight=480;
         MaxHeight=Math.Max(480,SystemParameters.WorkArea.Height-40); MaxWidth=Math.Max(650,SystemParameters.WorkArea.Width-40);
         WindowStartupLocation=WindowStartupLocation.CenterOwner; Background=new SolidColorBrush(Color.FromRgb(8,35,59));
@@ -77,8 +80,9 @@ internal sealed class PaymentPeriodChangeWindow : Window
         body.Children.Add(new TextBlock { Text=routeTitle,FontSize=19,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap });
         body.Children.Add(new TextBlock { Text=period.DisplayText,Margin=new Thickness(0,4,0,8) });
         body.Children.Add(new TextBlock { Text="Her fiyat bölümü için gerçek çalışma gününü, günlük fiyatı ve fiyat farkını girin. İndirim ve diğer kesintiler ana hakedişte bir kez uygulanır. Sonraki aylara yalnız son günlük fiyat önerilir.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(0,0,0,12) });
-        body.Children.Add(Section("TAŞIMA",TransportRows,_transportTotal,_transportRates.Count > 1));
-        if(input.ProgramType==TransportationProgramType.SpecialEducation) body.Children.Add(Section("REHBER PERSONEL",GuideRows,_guideTotal,_guideRates.Count > 1));
+        body.Children.Add(Section("TAŞIMA",TransportRows,_transportTotal,_transportRates.Count > 1,transportIncreases));
+        if(input.ProgramType==TransportationProgramType.SpecialEducation)
+            body.Children.Add(Section("REHBER PERSONEL",GuideRows,_guideTotal,_guideRates.Count > 1,guideIncreases));
         root.Children.Add(new ScrollViewer { Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto });
         Content=new Border { Background=Background, Padding=new Thickness(18), Child=root };
         RefreshTotals();
@@ -103,10 +107,20 @@ internal sealed class PaymentPeriodChangeWindow : Window
         foreach(var p in parts ?? new[]{new PaymentRatePeriod(days,price,difference)})
             rows.Add(new(p.WorkDays,p.DailyPrice,p.PriceDifference,p.Description));
     }
-    private StackPanel Section(string title,ObservableCollection<PaymentPeriodEntry> rows,TextBlock total,bool approvedSplit)
+    private StackPanel Section(string title,ObservableCollection<PaymentPeriodEntry> rows,TextBlock total,bool approvedSplit,
+        IReadOnlyList<RouteServiceChangeService.RateIncrease>? increases)
     {
         var panel=new StackPanel { Margin=new Thickness(0,0,0,16) };
         panel.Children.Add(new TextBlock { Text=title,Foreground=Brushes.Gold,FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,6) });
+        foreach (var increase in increases ?? Array.Empty<RouteServiceChangeService.RateIncrease>())
+        {
+            var previous = increase.PreviousPrice is decimal price ? $"{TurkishMoneyInput.Format(price)} TL" : "kayıtta bulunamadı";
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"Yürürlük {increase.EffectiveDate:dd.MM.yyyy} · Eski günlük bedel {previous} · Yeni günlük bedel {TurkishMoneyInput.Format(increase.NewPrice)} TL",
+                Foreground = Brushes.LightSteelBlue, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6)
+            });
+        }
         var grid=new DataGrid { ItemsSource=rows,AutoGenerateColumns=false,CanUserAddRows=false,CanUserDeleteRows=false,
             CanUserSortColumns=false,MaxHeight=195,MinHeight=105,RowHeight=31,Foreground=NightTheme.Text,Background=NightTheme.Surface,SelectionMode=DataGridSelectionMode.Single };
         void Column(string header,string path,double width,bool readOnly=false) => grid.Columns.Add(new DataGridTextColumn

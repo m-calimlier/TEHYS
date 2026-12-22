@@ -19,6 +19,9 @@ public static class PaymentCentAllocationService
 {
     private static readonly PaymentCentAdjustments Zero = new();
 
+    public static PaymentCentAdjustments? Reset(PaymentCentAdjustments? adjustments) =>
+        adjustments is { IncomeTax: not 0m } ? new(IncomeTax: adjustments.IncomeTax) : null;
+
     public static PaymentCentTotals Totals(
         IReadOnlyList<ProgressPaymentInput> inputs, ProgressPaymentCalculationConstants constants)
     {
@@ -48,6 +51,8 @@ public static class PaymentCentAllocationService
         var protectNet = calculations.Select((c, route) => c.NetPayable >= 0m || baseline[route].NetPayable >= 0m).ToArray();
         var targets = target.Components();
         var deltas = targets.Select((value, column) => value - amounts.Sum(row => row[column])).ToArray();
+        if (target.IncomeTax != calculations.Sum(calculation => calculation.Deductions.IncomeTax))
+            throw new ArgumentException("Gelir ve kurumlar vergisine kuruş düzeltmesi uygulanamaz.", nameof(target));
         var netDelta = target.Net - net.Sum() - deltas[0] + deltas.Skip(1).Sum();
         if (targets.Append(target.Net).Any(value => decimal.Round(value, 2) != value))
             throw new ArgumentException("Tutarlar en fazla iki ondalık içermelidir.", nameof(target));

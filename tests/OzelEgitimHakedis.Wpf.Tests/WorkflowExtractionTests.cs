@@ -47,7 +47,10 @@ public sealed class WorkflowExtractionTests
     public void PaymentPreparation_UsesExistingCalculatorWithoutMutatingHistory(TransportationProgramType program)
     {
         var archive = ArchiveProgressEditorContextTests.CreateArchive();
-        var contract = archive.Contract with { ProgramType = program };
+        var contract = archive.Contract with
+        {
+            ProgramType = program, ContractNumber = "INTERNAL-payment-test", OfficialContractNumber = "2026-45"
+        };
         var route = archive.Route with { ProgramType = program, ContractNumber = contract.ContractNumber, TenderNumber = contract.TenderNumber, ContractorTaxOrIdentityNumber = archive.Contractor.TaxOrIdentityNumber };
         var firm = archive.Contractor with { ProgramType = program };
         var input = archive.ProgressPayment.Input with { ProgramType = program, GuideWorkDays = program == TransportationProgramType.SpecialEducation ? 10 : 0, GuideDailyPrice = program == TransportationProgramType.SpecialEducation ? 125 : 0 };
@@ -58,7 +61,48 @@ public sealed class WorkflowExtractionTests
         Assert.Empty(prepared.Errors);
         var payment = Assert.Single(prepared.Payments);
         Assert.Equal(ProgressPaymentCalculator.Calculate(payment.Input), payment.Calculation);
+        Assert.Equal("INTERNAL-payment-test", payment.ContractNumber);
+        Assert.Equal("2026-45", payment.OfficialContractNumber);
         Assert.Empty(data.ProgressPayments!);
+    }
+
+    [Fact]
+    public void PaymentPreparationOmitsLegacyIncomeTaxForNewPaymentsAndKeepsIssuedCalculation()
+    {
+        var archive = ArchiveProgressEditorContextTests.CreateArchive();
+        var contract = archive.Contract;
+        var firm = archive.Contractor;
+        var route = archive.Route with
+        {
+            TenderNumber = contract.TenderNumber, ContractNumber = contract.ContractNumber,
+            ContractorTaxOrIdentityNumber = firm.TaxOrIdentityNumber
+        };
+        var input = archive.ProgressPayment.Input with
+        {
+            AdditionalDeductions = new(IncomeTaxRate: 0.05m, DelayPenalty: 2m),
+            CentAdjustments = new(IncomeTax: 0.01m)
+        };
+        var constants = ProgressPaymentCalculationConstants.Defaults;
+        var original = archive.ProgressPayment with { Input = input, Calculation = ProgressPaymentCalculator.Calculate(input, constants) };
+        var data = new OehsApplicationData(contract, [route], [firm], [], [contract]);
+        var request = new PaymentDraftRequest(contract, route, firm.Name, firm.BankAccountNumber, input,
+            original.ProgressPaymentNumber, original.PeriodDate, null, original.CreatedAt, null, [route.RouteNumber], Archived: false);
+
+        var single = PaymentCreationWorkflow.PrepareSingle(data, request, constants);
+        Assert.Empty(single.Errors);
+        Assert.Equal(0m, Assert.Single(single.Payments).Calculation.Deductions.IncomeTax);
+        var batch = PaymentCreationWorkflow.PrepareBatch(data, contract, [new(route, firm.Name, input)],
+            original.PeriodDate!.Value, constants, original.CreatedAt);
+        Assert.Empty(batch.Errors);
+        Assert.Equal(0m, Assert.Single(batch.Payments).Calculation.Deductions.IncomeTax);
+
+        var correction = PaymentCreationWorkflow.PrepareSingle(data,
+            request with { MetadataSource = original, EditingId = original.Id, Archived = true },
+            constants with { StampTaxRate = 0m });
+        Assert.Empty(correction.Errors);
+        var corrected = Assert.Single(correction.Payments);
+        Assert.Equal(input, corrected.Input);
+        Assert.Equal(original.Calculation, corrected.Calculation);
     }
 
     [Fact]

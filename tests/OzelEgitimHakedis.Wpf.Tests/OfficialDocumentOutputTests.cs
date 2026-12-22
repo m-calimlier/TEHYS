@@ -20,6 +20,107 @@ namespace OzelEgitimHakedis.Wpf.Tests;
 
 public sealed partial class OfficialDocumentOutputTests
 {
+    [Fact]
+    public void OfficialPdf_AdvanceRecoveryUsesCurrentBatchAndEarlierPaymentsForItsRoutes()
+    {
+        RunOnSta(() =>
+        {
+            ProgressPaymentHistoryData Payment(string route, DateOnly period, decimal recovery) =>
+                CreatePayment(new ProgressPaymentInput(1, 100, 0, 0, 100000, true, 0, 0, 0,
+                    AdditionalDeductions: new(AdvanceRecovery: recovery))) with { RouteNumber = route, PeriodDate = period };
+
+            var date = new DateOnly(2026, 10, 31);
+            var first = Payment("01", date, 101m) with { BatchId = Guid.NewGuid() };
+            var second = Payment("02", date, 203m) with { BatchId = first.BatchId };
+            var payments = new[]
+            {
+                first, second, Payment("01", date.AddMonths(-1), 17m), Payment("02", date.AddMonths(-1), 19m),
+                Payment("01", date.AddMonths(1), 1300m), Payment("01", date, 3300m), Payment("03", date.AddMonths(-1), 2300m)
+            };
+            var data = OehsApplicationData.Empty with
+            {
+                Routes = new[] { "01", "02", "03" }.Select(route =>
+                    new RouteData(route, "Hat " + route, 100, TenderNumber: first.TenderNumber!,
+                        ContractNumber: first.ContractNumber!, ContractorTaxOrIdentityNumber: first.ContractorTaxOrIdentityNumber!)).ToArray(),
+                ProgressPayments = payments
+            };
+            var context = Assert.IsType<OehsOfficialDocumentContext>(OfficialDocumentContextBuilder.BuildCombined(
+                data, first, OehsOfficialDocumentSignatories.Defaults, date));
+            Assert.Equal(340m, context.GetCumulativeAdvanceRecovery());
+            Assert.Equal(118m, OfficialDocumentContextBuilder.BuildSingle(data, first,
+                OehsOfficialDocumentSignatories.Defaults, date)!.GetCumulativeAdvanceRecovery());
+
+            var temporary = Directory.CreateTempSubdirectory("tehys-advance-docs-");
+            try
+            {
+                var path = Path.Combine(temporary.FullName, "advance.pdf");
+                PdfVectorWriter.Save(OfficialPdfPublicationService.Prepare(context), path);
+                using var pdf = UglyToad.PdfPig.PdfDocument.Open(path);
+                Assert.Equal(4, pdf.NumberOfPages);
+                var report = WithoutWhitespace(pdf.GetPage(1).Text);
+                var service = WithoutWhitespace(pdf.GetPage(2).Text);
+                Assert.Contains("g)AvansMahsubu304,00TL", report, StringComparison.Ordinal);
+                Assert.Contains("VerilenAvanslarToplamı:Kayıtlıbilgiyok.", service, StringComparison.Ordinal);
+                Assert.Contains("MahsubuYapılanAvansınToplamTutarı:340,00TL", service, StringComparison.Ordinal);
+            }
+            finally { temporary.Delete(recursive: true); }
+        });
+    }
+
+    [Fact]
+    public void OfficialPdf_DenseDecisionAppendicesPreserveReadableApprovals()
+    {
+        RunOnSta(() =>
+        {
+            var start = new DateOnly(2027, 6, 15);
+            var payment = CreatePayment(new ProgressPaymentInput(1, 100, 0, 0, 100000, true, 0, 0, 0));
+            var extensions = Enumerable.Range(1, 16).Select(i => new RouteServiceChange(
+                RouteServiceChangeKind.TimeExtension, start.AddDays(i), start.AddDays(i + 1), 0, 0, 0, 0,
+                start, $"UZATMA-{i:00}", 0, i, ApprovalAuthority: $"Onay Makamı {i:00}")).ToArray();
+            var increases = Enumerable.Range(1, 8).Select(i => new RouteServiceChange(
+                RouteServiceChangeKind.WorkIncrease, start, null, 110, 0, 0, 0,
+                start, $"ARTIS-{i:00}", 1250, ApprovalAuthority: "İlçe Milli Eğitim Müdürlüğü")).ToArray();
+            var context = CreateDocumentContext(payment) with { RouteChanges = extensions.Concat(increases).ToArray() };
+
+            var temporary = Directory.CreateTempSubdirectory("tehys-decision-docs-");
+            try
+            {
+                var path = Path.Combine(temporary.FullName, "decisions.pdf");
+                PdfVectorWriter.Save(OfficialPdfPublicationService.Prepare(context), path);
+                using var pdf = UglyToad.PdfPig.PdfDocument.Open(path);
+                Assert.True(pdf.NumberOfPages > 4);
+                Assert.Contains("Ek onay listesine bakınız.", pdf.GetPage(2).Text, StringComparison.Ordinal);
+                Assert.Contains("Ek onay listesine bakınız.", pdf.GetPage(3).Text, StringComparison.Ordinal);
+                Assert.Contains("Sayfa No : 4", pdf.GetPage(4).Text, StringComparison.Ordinal);
+                var service = pdf.GetPages().Skip(4).Where(page => page.Text.Contains("HAK EDİŞ RAPORU", StringComparison.Ordinal)).ToArray();
+                var acceptance = pdf.GetPages().Skip(4).Where(page => page.Text.Contains("KABUL TUTANAĞI", StringComparison.Ordinal)).ToArray();
+                foreach (var extension in extensions)
+                {
+                    Assert.Single(service, page => page.Text.Contains(extension.ApprovalNumber, StringComparison.Ordinal));
+                    Assert.Single(acceptance, page => page.Text.Contains(extension.ApprovalNumber, StringComparison.Ordinal));
+                    Assert.Single(service, page => page.Text.Contains(extension.ApprovalAuthority!, StringComparison.Ordinal));
+                    Assert.Single(acceptance, page => page.Text.Contains(extension.ApprovalAuthority!, StringComparison.Ordinal));
+                }
+                foreach (var increase in increases)
+                    Assert.Single(service, page => page.Text.Contains(increase.ApprovalNumber, StringComparison.Ordinal));
+                Assert.All(service.Concat(acceptance).SelectMany(page => page.GetWords())
+                    .Where(word => word.Text.StartsWith("UZATMA-", StringComparison.Ordinal) || word.Text.StartsWith("ARTIS-", StringComparison.Ordinal))
+                    .SelectMany(word => word.Letters), letter => Assert.True(letter.PointSize >= 9));
+
+                foreach (var output in OehsOfficialDocumentFactory.BuildSeparate(context).Where(output =>
+                             output.Kind is OehsOfficialDocumentKind.HizmetIsleriHakedisRaporu or OehsOfficialDocumentKind.KabulTutanagi))
+                {
+                    var separate = Path.Combine(temporary.FullName, output.FileSuffix + ".pdf");
+                    PdfVectorWriter.Save(output.Document, separate);
+                    using var separatePdf = UglyToad.PdfPig.PdfDocument.Open(separate);
+                    Assert.True(separatePdf.NumberOfPages > 1);
+                    Assert.Contains(separatePdf.GetPages(), page => page.Text.Contains("UZATMA-16", StringComparison.Ordinal));
+                }
+            }
+            finally { temporary.Delete(recursive: true); }
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -127,7 +228,7 @@ public sealed partial class OfficialDocumentOutputTests
     [Theory]
     [InlineData(TransportationProgramType.SpecialEducation)]
     [InlineData(TransportationProgramType.BasicOrSecondary)]
-    public void OfficialPdfs_ShouldPrintOnlyDateInContractRows(TransportationProgramType program)
+    public void OfficialPdfs_ShouldPrintDateAndOfficialNumberInContractRows(TransportationProgramType program)
     {
         RunOnSta(() =>
         {
@@ -135,7 +236,8 @@ public sealed partial class OfficialDocumentOutputTests
                 16m, 19539.1608m, 0m, 7365.35m, 100000m, false, 0m, 0m, 0m, ProgramType: program))) with
             {
                 TenderNumber = "2026/1009876",
-                ContractNumber = "SOZ-2026-0042"
+                ContractNumber = "INTERNAL-private-key",
+                OfficialContractNumber = "SOZ-2026-0042"
             };
             var temporaryDirectory = Directory.CreateTempSubdirectory("oehs-pdf-identifiers-");
             try
@@ -153,7 +255,8 @@ public sealed partial class OfficialDocumentOutputTests
                         : new Rect(360, 212.6, 383, 34.6);
                     var contractText = PdfTextInRectangle(page, row);
                     Assert.Contains("15.08.2026", contractText, StringComparison.Ordinal);
-                    Assert.DoesNotContain("SOZ-2026-0042", contractText, StringComparison.Ordinal);
+                    Assert.Contains("SOZ-2026-0042", contractText, StringComparison.Ordinal);
+                    Assert.DoesNotContain("INTERNAL-", page.Text, StringComparison.Ordinal);
                     Assert.DoesNotContain("İKN", contractText, StringComparison.Ordinal);
                     Assert.DoesNotContain("2026/1009876", page.Text, StringComparison.Ordinal);
                 }
@@ -1076,12 +1179,11 @@ public sealed partial class OfficialDocumentOutputTests
             Assert.Contains("Örnek Yüklenici", serviceReportText, StringComparison.Ordinal);
             Assert.Contains("100.000,00 TL", serviceReportText, StringComparison.Ordinal);
             Assert.Contains("25.08.2026", serviceReportText, StringComparison.Ordinal);
-            Assert.DoesNotContain("TEST-SOZ", serviceReportText, StringComparison.Ordinal);
+            Assert.Contains("TEST-SOZ", serviceReportText, StringComparison.Ordinal);
             Assert.DoesNotContain("İKN: TEST-IHALE", serviceReportText, StringComparison.Ordinal);
-            Assert.Contains("180 Gün", serviceReportText, StringComparison.Ordinal);
+            Assert.Contains("180 İş Günü", serviceReportText, StringComparison.Ordinal);
             Assert.Contains("Tescile Dahil Değil", serviceReportText, StringComparison.Ordinal);
-            Assert.Contains("Avans verilmeyecektir.", serviceReportText, StringComparison.Ordinal);
-            Assert.Contains("Yoktur.", serviceReportText, StringComparison.Ordinal);
+            Assert.Contains("Kayıtlı bilgi yok.", serviceReportText, StringComparison.Ordinal);
             Assert.Contains("M.Y.H.B.Y. Örnek No: 4", serviceReportText, StringComparison.Ordinal);
             Assert.Contains("Sözleşme Tarihi ve No.su", serviceReportText, StringComparison.Ordinal);
             var generatedDateContext = context with { GeneratedDate = new DateOnly(2026, 10, 19) };
@@ -1143,8 +1245,7 @@ public sealed partial class OfficialDocumentOutputTests
                 basicOutputs.Where(output => output.Kind == OehsOfficialDocumentKind.HizmetIsleriHakedisRaporu));
             var basicServiceReportText = GetPageText(
                 Assert.IsType<FixedPage>(basicServiceReport.Document.Pages[0].Child));
-            Assert.Contains("180 Gün", basicServiceReportText, StringComparison.Ordinal);
-            Assert.DoesNotContain("180 İş Günü", basicServiceReportText, StringComparison.Ordinal);
+            Assert.Contains("180 İş Günü", basicServiceReportText, StringComparison.Ordinal);
             Assert.Contains("Sözleşme Tarihi ve No.su", basicServiceReportText, StringComparison.Ordinal);
             Assert.Contains("M.Y.H.B.Y. Örnek No: 4", basicServiceReportText, StringComparison.Ordinal);
 
@@ -1202,8 +1303,8 @@ public sealed partial class OfficialDocumentOutputTests
             var acceptanceMappingPage = Assert.IsType<FixedPage>(
                 acceptanceOutputForMapping.Document.Pages[0].Child);
             var acceptanceMappingText = GetPageText(acceptanceMappingPage);
-            // The source template retains its official label; duration formatting is program-specific.
-            Assert.Contains("Sözleşmeye göre işin süresi (takvim günü)", acceptanceMappingText, StringComparison.Ordinal);
+            Assert.Contains("Sözleşmeye göre işin süresi", acceptanceMappingText, StringComparison.Ordinal);
+            Assert.DoesNotContain("(takvim günü)", acceptanceMappingText, StringComparison.Ordinal);
             Assert.Contains("180 İş Günü", acceptanceMappingText, StringComparison.Ordinal);
             Assert.Contains("30.06.2027", acceptanceMappingText, StringComparison.Ordinal);
             Assert.Contains("31 Ekim 2026 Cumartesi", acceptanceMappingText, StringComparison.Ordinal);

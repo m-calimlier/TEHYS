@@ -11,7 +11,38 @@ namespace OzelEgitimHakedis.Wpf;
 
 internal static partial class OehsOfficialDocumentFactory
 {
-    private static FixedPage BuildHizmetIsleriHakedisRaporu(OehsOfficialDocumentContext c)
+    private const string ServiceReportTitle = "HİZMET İŞLERİ HAK EDİŞ RAPORU";
+    private const string DecisionAppendixReference = "Ek onay listesine bakınız.";
+    private static readonly string[] EmptyIncreaseRow = { "....................", "....................", "....................", "...................." };
+
+    private static FixedPage[] BuildServiceReportPages(OehsOfficialDocumentContext c)
+    {
+        var increases = c.GetIncreases();
+        var approvedIncreases = increases
+            .Where(item => item.ApprovalDate.HasValue || !string.IsNullOrWhiteSpace(item.ApprovalNumber)
+                || !string.IsNullOrWhiteSpace(item.ApprovalAuthority))
+            .ToArray();
+        var approvals = approvedIncreases.Select(item => FormatApproval(item.ApprovalDate, item.ApprovalNumber, item.ApprovalAuthority))
+            .Distinct().ToArray();
+        var extensions = c.GetExtensions();
+        var showIncreases = approvals.Length <= 6 && approvals.All(text => DecisionTextHeight(text, 155, 11.4) <= 24);
+        var showExtensions = extensions.Count <= 4 && extensions.All(extension =>
+            DecisionTextHeight(extension.ApprovalNumber, 65, 11.4) <= 24 &&
+            DecisionTextHeight(FormatExtensionDetails(extension), 245, 11.4) <= 24);
+        var main = BuildHizmetIsleriHakedisRaporu(c, showIncreases ? approvals : new[] { DecisionAppendixReference },
+            increases.Count != 0 ? increases.Sum(item => item.Amount) : null,
+            showExtensions ? extensions : null);
+        var sections = new List<(string Title, IEnumerable<string> Entries)>();
+        if (!showIncreases)
+            sections.Add(("Sözleşme Artış Onayları", approvedIncreases.Select(item =>
+                $"{FormatApproval(item.ApprovalDate, item.ApprovalNumber, item.ApprovalAuthority)} / {FormatMoney(item.Amount)}")));
+        if (!showExtensions)
+            sections.Add(("Süre Uzatım Kararları", extensions.Select(FormatExtensionEntry)));
+        return new[] { main }.Concat(BuildDecisionAppendix(c, ServiceReportTitle, sections)).ToArray();
+    }
+
+    private static FixedPage BuildHizmetIsleriHakedisRaporu(OehsOfficialDocumentContext c,
+        IReadOnlyList<string> approvals, decimal? annualIncrease, IReadOnlyList<OfficialExtensionDecision>? extensions)
     {
         var page = NewPage();
         var layout = OfficialPageLayouts.ServiceReport;
@@ -20,7 +51,7 @@ internal static partial class OehsOfficialDocumentFactory
 
         // Frame encloses the form body; the signature block remains below it,
         // following the uploaded one-page reference PDF.
-        AddText(page, "HİZMET İŞLERİ HAK EDİŞ RAPORU", x, layout.TitleTop, w, 25, 13.6, true, TextAlignment.Center);
+        AddText(page, ServiceReportTitle, x, layout.TitleTop, w, 25, 13.6, true, TextAlignment.Center);
 
         AddText(page, "Tarihi", x + 122, 81, 155, 19, 11.4, true, TextAlignment.Left);
         AddText(page, ":", x + 266, 81, 14, 19, 11.4, true, TextAlignment.Center);
@@ -49,14 +80,14 @@ internal static partial class OehsOfficialDocumentFactory
             ("Yüklenicinin Adı / Ticari Unvanı", c.ContractorName),
             ("Sözleşme Bedeli", FormatMoney(c.ContractAmount)),
             ("İhale Tarihi", FormatDate(c.TenderDate)),
-            ("Sözleşme Tarihi ve No.su", FormatDate(c.ContractDate)),
+            ("Sözleşme Tarihi ve No.su", FormatContractDateAndNumber(c)),
             ("Sözleşmenin Sayıştayca Tescil Tarihi ve No'su", "Tescile Dahil Değil"),
             ("Tescilin Yükleniciye Tebliğ Tarihi", "Tescile Dahil Değil"),
             ("İşyeri Teslim Tarihi", FormatDate(c.ContractStartDate)),
             ("Sözleşmeye Göre İşin Süresi", FormatWorkDays(c)),
             ("Sözleşmeye Göre İş Bitim Tarihi", FormatDate(c.ContractEndDate)),
-            ("Verilen Avanslar Toplamı", "Avans verilmeyecektir."),
-            ("Mahsubu Yapılan Avansın Toplam Tutarı", "Yoktur.")
+            ("Verilen Avanslar Toplamı", "Kayıtlı bilgi yok."),
+            ("Mahsubu Yapılan Avansın Toplam Tutarı", FormatMoney(c.GetCumulativeAdvanceRecovery()))
         };
         var infoY = 218d;
         foreach (var row in info)
@@ -74,7 +105,7 @@ internal static partial class OehsOfficialDocumentFactory
         var headings = new[]
         {
             "Sözleşme Bedeli",
-            "Sözleşme Artış\nOnayının Tarihi No.su",
+            "Sözleşme Artış Onayının\nTarihi, No.su ve Makamı",
             "Ek Sözleşme\nBedeli",
             "Toplam Sözleşme\nBedeli"
         };
@@ -86,22 +117,18 @@ internal static partial class OehsOfficialDocumentFactory
             AddRule(page, tx + (colWidths[i] - underlineWidth) / 2, y + 39, underlineWidth, 0.65);
             tx += colWidths[i];
         }
-        var increases = c.GetIncreases();
-        var approvals = increases
-            .Where(item => item.ApprovalDate.HasValue || !string.IsNullOrWhiteSpace(item.ApprovalNumber))
-            .Select(item => $"{FormatDate(item.ApprovalDate)}-{item.ApprovalNumber}").Distinct().ToArray();
-        var approvalText = approvals.Length == 0 ? "...................." : string.Join(", ", approvals);
-        var annualIncrease = increases.Sum(item => item.Amount);
         y += 42;
         for (var row = 0; row < 6; row++)
         {
             var values = row == 0
-                ? new[] { FormatMoney(c.ContractAmount, false), approvalText, increases.Count == 0 ? "...................." : FormatMoney(annualIncrease, false), FormatMoney(c.ContractAmount + annualIncrease, false) }
-                : new[] { "....................", "....................", "....................", "...................." };
+                ? new[] { FormatMoney(c.ContractAmount, false), EmptyIncreaseRow[1], annualIncrease is { } amount
+                    ? FormatMoney(amount, false) : EmptyIncreaseRow[2], FormatMoney(c.ContractAmount + (annualIncrease ?? 0m), false) }
+                : EmptyIncreaseRow;
             tx = x;
             for (var col = 0; col < colWidths.Length; col++)
             {
-                AddText(page, values[col], tx, y, colWidths[col], 24, 11.4, false, TextAlignment.Center);
+                var value = col == 1 && row < approvals.Count ? approvals[row] : values[col];
+                AddText(page, value, tx, y, colWidths[col], 24, 11.4, false, TextAlignment.Center);
                 tx += colWidths[col];
             }
             y += 24;
@@ -113,7 +140,7 @@ internal static partial class OehsOfficialDocumentFactory
         AddRule(page,x+5,y+25,160,0.65);
         y += 28;
         var extensionWidths = new[] { 60d, 65d, 245d, w - 370d };
-        var extensionHeads = new[] { "Tarih", "Sayısı", "Verilen Süre", "İş Bitim Tarihi" };
+        var extensionHeads = new[] { "Tarih", "Sayısı", "Verilen Süre ve Onay Makamı", "İş Bitim Tarihi" };
         tx = x;
         for (var i = 0; i < extensionWidths.Length; i++)
         {
@@ -123,25 +150,21 @@ internal static partial class OehsOfficialDocumentFactory
             tx += extensionWidths[i];
         }
         y += 28;
-        var extensions = c.GetExtensions();
-        var extensionRows = Math.Max(4, extensions.Count);
-        var extensionRowHeight = 96d / extensionRows;
-        for (var row = 0; row < extensionRows; row++)
+        const double extensionRowHeight = 24;
+        for (var row = 0; row < 4; row++)
         {
             tx = x;
             for (var col = 0; col < extensionWidths.Length; col++)
             {
-                var value = row < extensions.Count
+                var value = extensions is not null && row < extensions.Count
                     ? col switch
                     {
                         0 => FormatDate(extensions[row].ApprovalDate),
                         1 => extensions[row].ApprovalNumber,
-                        2 => extensions[row].Routes.Length == 0
-                            ? FormatExtensionWorkDays(extensions[row])
-                            : $"{FormatExtensionWorkDays(extensions[row])} (Hat {extensions[row].Routes})",
+                        2 => FormatExtensionDetails(extensions[row]),
                         _ => FormatDate(extensions[row].EndDate)
                     }
-                    : ".................";
+                    : extensions is null && row == 0 && col == 2 ? DecisionAppendixReference : ".................";
                 AddText(page, value, tx, y, extensionWidths[col], extensionRowHeight, 11.4, false, TextAlignment.Center);
                 tx += extensionWidths[col];
             }
@@ -158,5 +181,12 @@ internal static partial class OehsOfficialDocumentFactory
 
     private static string FormatExtensionWorkDays(OfficialExtensionDecision extension) =>
         extension.WorkDays is { } days ? $"{days.ToString(Turkish)} iş günü" : "-";
+
+    private static string FormatExtensionDetails(OfficialExtensionDecision extension)
+    {
+        var route = extension.Routes.Length == 0 ? "" : $" (Hat {extension.Routes})";
+        var authority = string.IsNullOrWhiteSpace(extension.ApprovalAuthority) ? "" : $" / {extension.ApprovalAuthority}";
+        return FormatExtensionWorkDays(extension) + route + authority;
+    }
 
 }

@@ -1079,7 +1079,7 @@ internal sealed class PaymentController
             var path=(column.Binding as Binding)?.Path?.Path??"";
             var guide=path.StartsWith("Guide",StringComparison.Ordinal);
             var deduction=path is "TaxDebt" or "SocialSecurityDebt" or "MinimumWageSupport" or "MinimumWageSupportEnabled" or "InspectionPenalty";
-            var fixedColumn=path is "RouteDisplayText" or "NetPayableText";
+            var fixedColumn=path is "RouteDisplayText" or "RouteNumber" or "RouteName" or "NetPayableText";
             var visible=fixedColumn || (view=="All" || view=="Guide"&&guide || view=="Deductions"&&deduction || view=="Transport"&&!guide&&!deduction);
             if(guide&&!hasGuide) visible=false;
             if(path=="MinimumWageSupportEnabled"&&program!=TransportationProgramType.BasicOrSecondary) visible=false;
@@ -1302,25 +1302,24 @@ internal sealed class PaymentController
         }
     }
 
-    internal void AdditionalDeductions_Click()
+    internal void AdditionalDeductions_Click(object sender)
     {
         if (!TryCommitHybridGrid()) return;
         var payment = PeriodEditingPayment;
-        var row = MultiRoutePaymentGrid.CurrentItem as MultiRoutePaymentDraftRow
-            ?? (_multiRoutePaymentRows.Count == 1 ? _multiRoutePaymentRows[0] : null);
+        var row = (sender as Button)?.DataContext as MultiRoutePaymentDraftRow;
         try
         {
             var input = payment is not null ? ReadFinanceEditingInput() : row?.CreateInput();
             if (input is null)
             {
-                ShowMultiRouteValidation("Ek kesintiler için bir hat seçin.");
+                ShowMultiRouteValidation("Kesintileri düzenlenecek hattı seçin.");
                 return;
             }
             var dialog = new AdditionalDeductionsWindow(payment?.RouteName ?? row!.RouteDisplayText, input, _calculationConstants)
             {
                 Owner = View
             };
-            if (dialog.ShowDialog() != true) return;
+            if (dialog.ShowDialog() != true || dialog.Result == input.AdditionalDeductions) return;
             if (payment is not null)
             {
                 _periodEditingId = payment.Id;
@@ -1437,8 +1436,31 @@ internal sealed class PaymentController
             payment.Input.GuidePeriods?.FirstOrDefault()?.DailyPrice ?? payment.Input.GuideDailyPrice;
         var transportRates = RouteServiceChangeService.Rates(period, transportPrice, changes, guide: false);
         var guideRates = RouteServiceChangeService.Rates(period, guidePrice, changes, guide: true);
+        var displayChanges = payment is null ? changes : RouteServiceChangeService.Snapshot(
+            new RouteData("", "", 0, Increase: payment.Input.Increase, ServiceChanges: changes), period.EndDate);
+        decimal? BasePrice(bool guide)
+        {
+            if (payment is null) return guide ? guidePrice : transportPrice;
+            var archivedRoute = IsArchiveEditing ? _editingArchiveSnapshot?.Route : null;
+            var savedBase = guide
+                ? payment.BaseGuideDailyPrice ?? archivedRoute?.GuideDailyPrice
+                : payment.BaseTransportDailyPrice ?? archivedRoute?.DailyPrice;
+            if (savedBase.HasValue) return savedBase;
+            var first = displayChanges.FirstOrDefault(change => RouteServiceChangeService.AppliesToRate(change, guide));
+            var parts = guide ? payment.Input.GuidePeriods : payment.Input.TransportPeriods;
+            if (first is null) return null;
+            if (first.StartDate > period.StartDate) return parts?.FirstOrDefault()?.DailyPrice;
+            return _progressHistory.Where(earlier => earlier.PeriodDate is { } date &&
+                    date < new DateOnly(first.StartDate.Year, first.StartDate.Month, 1) &&
+                    PaymentOperationsService.RouteKey(earlier) == PaymentOperationsService.RouteKey(payment))
+                .OrderByDescending(earlier => earlier.PeriodDate)
+                .Select(earlier => (decimal?)(guide ? earlier.BaseGuideDailyPrice ?? earlier.Input.GuideDailyPrice :
+                    earlier.BaseTransportDailyPrice ?? earlier.Input.DailyPrice)).FirstOrDefault();
+        }
+        var transportIncreases = RouteServiceChangeService.RateIncreases(period, BasePrice(false), displayChanges, guide: false);
+        var guideIncreases = RouteServiceChangeService.RateIncreases(period, BasePrice(true), displayChanges, guide: true);
         var dialog = new PaymentPeriodChangeWindow(input, period, row?.RouteDisplayText ?? payment?.RouteName ?? "Seçili hat",
-            _calculationConstants, transportRates, guideRates) { Owner = View };
+            _calculationConstants, transportRates, guideRates, transportIncreases, guideIncreases) { Owner = View };
         if (dialog.ShowDialog() != true || dialog.ResultInput is not { } result) return;
         if (payment is not null)
         {
@@ -1520,9 +1542,10 @@ internal sealed class PaymentController
             issued.Input.GuidePeriods is not null || issued.Input.DeductionAdjustments is not null ||
             issued.Input.CentAdjustments is not null || issued.Input.AdditionalDeductions is not null);
         if (saved is not null && (issued is null || saved.SavedAt == default && !issuedHasChanges || PeriodChangeTimestamp(saved.SavedAt) >= PeriodChangeTimestamp(issued.CreatedAt)))
-            row.LoadInput(saved.Input, saved.MinimumWageSupportEnabled);
+            row.LoadInput(TransportIncomeTaxPolicy.ForNewPayment(saved.Input), saved.MinimumWageSupportEnabled);
         else if (issued is not null)
-            row.LoadInput(issued.Input, issued.Input.MinimumWageSupport != 0 || issued.Input.ProgramType == TransportationProgramType.SpecialEducation);
+            row.LoadInput(TransportIncomeTaxPolicy.ForNewPayment(issued.Input),
+                issued.Input.MinimumWageSupport != 0 || issued.Input.ProgramType == TransportationProgramType.SpecialEducation);
     }
 
 

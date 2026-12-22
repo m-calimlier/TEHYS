@@ -42,7 +42,7 @@ public partial class MainWindow
     private void HybridGrid_CellEditEnding(object sender,DataGridCellEditEndingEventArgs e) => Workspace.HybridGrid_CellEditEnding(sender, e);
     private void HybridExportExcelButton_Click(object sender, RoutedEventArgs e) => Workspace.HybridExportExcelButton_Click(sender, e);
     private void DeductionAdjustments_Click(object sender, RoutedEventArgs e) => Workspace.DeductionAdjustments_Click(sender, e);
-    private void AdditionalDeductions_Click(object sender, RoutedEventArgs e) => Workspace.AdditionalDeductions_Click();
+    private void AdditionalDeductions_Click(object sender, RoutedEventArgs e) => Workspace.AdditionalDeductions_Click(sender);
     private void CentCorrection_Click(object sender, RoutedEventArgs e) => Workspace.CentCorrection_Click();
     private void HybridPeriodChange_Click(object sender, RoutedEventArgs e) => Workspace.HybridPeriodChange_Click(sender, e);
     private void HybridGrid_BeginningEdit(object sender, DataGridBeginningEditEventArgs e) => Workspace.HybridGrid_BeginningEdit(sender, e);

@@ -37,17 +37,25 @@ public sealed record ContractDraftData(
     int ContractWorkDays = 0,
     decimal TransportDailyPrice = 0m,
     TransportationProgramType ProgramType = TransportationProgramType.SpecialEducation,
-    ContractExtension? Extension = null)
+    ContractExtension? Extension = null,
+    string? OfficialContractNumber = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? DocumentContractNumber => OfficialContractNumber
+        ?? (string.IsNullOrWhiteSpace(ContractNumber) || ContractNumber.StartsWith("INTERNAL-", StringComparison.OrdinalIgnoreCase)
+            ? null : ContractNumber.Trim());
     public DateOnly EffectiveEndDate => Extension?.ApprovedEndDate ?? EndDate;
+    public bool HasApprovedExtension => Extension is not null;
     public string ProgramDisplayText => ProgramType == TransportationProgramType.BasicOrSecondary
         ? "Temel Eğitim/Ortaöğretim Taşıma" : "Özel Eğitim Taşıma";
     public string DisplayText => $"{TenderNumber} • {ProgramDisplayText}";
 }
 
-public sealed record ContractExtension(DateOnly ApprovalDate, string ApprovalNumber, int WorkDays, DateOnly ApprovedEndDate);
+public sealed record ContractExtension(DateOnly ApprovalDate, string ApprovalNumber, int WorkDays, DateOnly ApprovedEndDate,
+    string? ApprovalAuthority = null);
 
-public sealed record RouteIncrease(DateOnly ApprovalDate, string ApprovalNumber, decimal DailyPrice, decimal AnnualIncrease, DateOnly EffectiveDate);
+public sealed record RouteIncrease(DateOnly ApprovalDate, string ApprovalNumber, decimal DailyPrice, decimal AnnualIncrease, DateOnly EffectiveDate,
+    string? ApprovalAuthority = null);
 
 public sealed record RouteData(
     string RouteNumber,
@@ -86,7 +94,10 @@ public sealed record ProgressPaymentHistoryData(
     string? BatchDisplayName = null,
     string? BatchRouteNumbers = null,
     ContractExtension? Extension = null,
-    IReadOnlyList<RouteServiceChange>? RouteChanges = null);
+    IReadOnlyList<RouteServiceChange>? RouteChanges = null,
+    decimal? BaseTransportDailyPrice = null,
+    decimal? BaseGuideDailyPrice = null,
+    string? OfficialContractNumber = null);
 /// <summary>Confirmed, period-specific grid input; never an issued payment or archive.</summary>
 public sealed record HybridPaymentDraftData(
     string RouteKey,

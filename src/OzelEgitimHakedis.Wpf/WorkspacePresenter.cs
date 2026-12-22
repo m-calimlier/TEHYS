@@ -416,7 +416,7 @@ internal sealed class WorkspacePresenter
     internal void HybridGrid_Loaded(object sender, System.Windows.RoutedEventArgs e) => _payment.HybridGrid_Loaded(sender, e);
     internal void HybridGrid_LoadingRow(object sender,DataGridRowEventArgs e) => _payment.HybridGrid_LoadingRow(sender, e);
     internal void DeductionAdjustments_Click(object sender, RoutedEventArgs e) => _payment.DeductionAdjustments_Click();
-    internal void AdditionalDeductions_Click() => _payment.AdditionalDeductions_Click();
+    internal void AdditionalDeductions_Click(object sender) => _payment.AdditionalDeductions_Click(sender);
     internal void CentCorrection_Click() => _payment.CentCorrection_Click();
     internal void HybridPeriodChange_Click(object sender, RoutedEventArgs e) => _payment.HybridPeriodChange_Click(sender, e);
     internal void LoadArchiveButton_Click(object sender, RoutedEventArgs e) => _archives.LoadArchiveButton_Click(sender, e);

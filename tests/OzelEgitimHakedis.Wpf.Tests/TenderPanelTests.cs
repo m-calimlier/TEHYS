@@ -41,6 +41,7 @@ public sealed partial class HakedisCreateHybridUiContractTests
             Assert.True(end.ActualWidth >= 140, $"End date is only {end.ActualWidth}px at {width}px");
             Assert.Equal(start.ActualHeight, end.ActualHeight);
             Assert.Equal(start.ActualHeight, ((TextBox)layout.FindName("ContractWorkDaysTextBox")).ActualHeight);
+            Assert.True(((TextBox)layout.FindName("OfficialContractNumberTextBox")).ActualWidth >= 140);
             Assert.Contains(VisualDescendants<TextBlock>(items), t => t.Text == "Temel Eğitim/Ortaöğretim Taşıma");
             SavePaymentDetailsPreview(layout, "tender-" + width.ToString("0", CultureInfo.InvariantCulture) + ".png");
         });
@@ -127,6 +128,7 @@ public sealed partial class HakedisCreateHybridUiContractTests
                 Field<ComboBox>(window, "ProgressPeriodMonthComboBox").Items.Clear();
                 var program = Field<ComboBox>(window, "TransportProgramTypeComboBox"); program.Items.Add(new ComboBoxItem { Tag = "SpecialEducation" }); program.SelectedIndex = 0;
                 Field<TextBox>(window, "TenderNumberTextBox").Text = "2026/NEW";
+                Field<TextBox>(window, "OfficialContractNumberTextBox").Text = " 2026-S-45 ";
                 Field<TextBox>(window, "ContractAmountTextBox").Clear(); Field<TextBox>(window, "ContractTransportDailyPriceTextBox").Clear(); Field<TextBox>(window, "ContractWorkDaysTextBox").Clear();
                 Field<DatePicker>(window, "StartDatePicker").SelectedDate = new DateTime(2026, 10, 1);
                 Field<DatePicker>(window, "EndDatePicker").SelectedDate = new DateTime(2026, 10, 31);
@@ -134,6 +136,8 @@ public sealed partial class HakedisCreateHybridUiContractTests
                 var saved = new OehsProgramScopedApplicationDataStore(temp.FullName).Load().Contracts!;
                 var added = Assert.Single(saved.Where(c => c.TenderNumber == "2026/NEW"));
                 Assert.Equal(0m, added.ContractAmount); Assert.Equal(0m, added.TransportDailyPrice); Assert.Equal(0, added.ContractWorkDays);
+                Assert.StartsWith("INTERNAL-", added.ContractNumber, StringComparison.Ordinal);
+                Assert.Equal("2026-S-45", added.OfficialContractNumber);
             }
             finally { temp.Delete(true); }
         });

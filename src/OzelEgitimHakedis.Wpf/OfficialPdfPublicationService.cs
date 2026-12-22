@@ -26,7 +26,7 @@ internal sealed class OfficialPdfPublicationService
     public static FixedDocument Prepare(OehsOfficialDocumentContext context)
     {
         var document = OehsOfficialDocumentFactory.BuildCombined(context);
-        if (document.Pages.Count != 4)
+        if (document.Pages.Count < 4)
             throw new InvalidOperationException("Birleşik PDF için dört resmî belge sayfası gerekir.");
         return document;
     }

@@ -58,6 +58,11 @@ internal static class OfficialDocumentContextBuilder
         var reportTotals = ProgressPaymentReportService.Calculate(latest, payments);
         var reportNetPayable = ProgressPaymentReportService.CalculateReportNetPayable(latest, reportTotals);
         var previousDeduction = ProgressPaymentIcmalService.FindPreviousDeduction(payments, latest);
+        var cumulativeAdvanceRecovery = latest.Calculation.Deductions.AdvanceRecovery + payments
+            .Where(payment => payment.Id != latest.Id)
+            .Where(payment => payment.PeriodDate.HasValue && payment.PeriodDate < latest.PeriodDate)
+            .DistinctBy(payment => payment.Id)
+            .Sum(payment => payment.Calculation.Deductions.AdvanceRecovery);
 
         var contract = ContractSelectionPolicy.FindContract(data.Contracts ?? Array.Empty<ContractDraftData>(),
             latest.TenderNumber ?? route.TenderNumber,
@@ -68,6 +73,12 @@ internal static class OfficialDocumentContextBuilder
         var contractEndDate = latest.ContractEndDate ?? contract?.EndDate;
         var tenderDate = latest.TenderDate ?? contract?.TenderDate;
         var contractDate = latest.ContractDate ?? contract?.ContractDate;
+        var archivedContractNumber = latest.ContractNumber?.Trim();
+        var officialContractNumber = latest.OfficialContractNumber ??
+            (!string.IsNullOrEmpty(archivedContractNumber) &&
+             !archivedContractNumber.StartsWith("INTERNAL-", StringComparison.OrdinalIgnoreCase)
+                ? archivedContractNumber
+                : contract?.DocumentContractNumber);
 
         // Do not label a calendar-day subtraction as contract workdays.
         // If the authoritative workday count is absent, official forms show "-".
@@ -108,6 +119,8 @@ internal static class OfficialDocumentContextBuilder
             ApproverName: signatories.ApproverName,
             ApproverRole: signatories.ApproverRole,
             ProgramType: latest.Input.ProgramType,
-            RouteName: string.IsNullOrWhiteSpace(latest.RouteName) ? route.Name : latest.RouteName.Trim());
+            RouteName: string.IsNullOrWhiteSpace(latest.RouteName) ? route.Name : latest.RouteName.Trim(),
+            CumulativeAdvanceRecovery: cumulativeAdvanceRecovery,
+            OfficialContractNumber: officialContractNumber);
     }
 }

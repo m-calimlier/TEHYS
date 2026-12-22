@@ -62,6 +62,9 @@ internal static partial class WorkspaceModels
     {
         public RouteIncrease? Increase { get; init; }
         public IReadOnlyList<RouteServiceChange>? ServiceChanges { get; init; }
+        public bool HasApprovedIncrease => Increase is not null || ServiceChanges?.Any(change => change.Kind is
+            RouteServiceChangeKind.WorkIncrease or RouteServiceChangeKind.GuideWorkIncrease) == true;
+        public bool HasApprovedExtension => ServiceChanges?.Any(change => change.Kind == RouteServiceChangeKind.TimeExtension) == true;
         public string TransportWorkDaysText => $"Döneme Esas THGS: {TransportWorkDays}";
         public decimal TransportAnnualPrice => TransportWorkDays * DailyPrice;
         public string TransportAnnualPriceText => $"Döneme Esas Taşıma: {TransportAnnualPrice:N2} ₺";

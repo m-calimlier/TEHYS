@@ -383,7 +383,7 @@ public sealed class HistoricalWorkbookPdfSourceComparisonTests
         var service = PageText(outputs, OehsOfficialDocumentKind.HizmetIsleriHakedisRaporu);
         Assert.Contains("19.10.2026", service, StringComparison.Ordinal);
         Assert.Contains("Sözleşme Tarihi ve No.su", service, StringComparison.Ordinal);
-        Assert.Contains("181 Gün", service, StringComparison.Ordinal);
+        Assert.Contains("181 İş Günü", service, StringComparison.Ordinal);
         Assert.Contains("M.Y.H.B.Y. Örnek No: 4", service, StringComparison.Ordinal);
         Assert.Contains("No.su" + Environment.NewLine + ":" + Environment.NewLine + "1", service, StringComparison.Ordinal);
         Assert.Contains("Kaynak Test Güzergâhı Hattı Öğrenci Taşıma İşi", service, StringComparison.Ordinal);
@@ -431,7 +431,7 @@ public sealed class HistoricalWorkbookPdfSourceComparisonTests
         var service = PageText(outputs, OehsOfficialDocumentKind.HizmetIsleriHakedisRaporu);
         Assert.Contains("19.10.2026", service, StringComparison.Ordinal);
         Assert.Contains("Sözleşme Tarihi ve No.su", service, StringComparison.Ordinal);
-        Assert.Contains("181 Gün", service, StringComparison.Ordinal);
+        Assert.Contains("181 İş Günü", service, StringComparison.Ordinal);
         Assert.Contains("M.Y.H.B.Y. Örnek No: 4", service, StringComparison.Ordinal);
         Assert.Contains("No.su" + Environment.NewLine + ":" + Environment.NewLine + "1", service, StringComparison.Ordinal);
         Assert.Contains("Kaynak Test Güzergâhı Hattı Öğrenci Taşıma İşi", service, StringComparison.Ordinal);
@@ -440,8 +440,7 @@ public sealed class HistoricalWorkbookPdfSourceComparisonTests
 
         var acceptance = PageText(outputs, OehsOfficialDocumentKind.KabulTutanagi);
         Assert.Contains("14.09.2026 / 30.09.2026", acceptance, StringComparison.Ordinal);
-        Assert.Contains("181", acceptance, StringComparison.Ordinal);
-        Assert.DoesNotContain("181 İş Günü", acceptance, StringComparison.Ordinal);
+        Assert.Contains("181 İş Günü", acceptance, StringComparison.Ordinal);
         Assert.Contains("25.06.2027", acceptance, StringComparison.Ordinal);
         Assert.Contains("Kaynak Test Güzergâhı Hattı Öğrenci Taşıma İşi", acceptance, StringComparison.Ordinal);
 

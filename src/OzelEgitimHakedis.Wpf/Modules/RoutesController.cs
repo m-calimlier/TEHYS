@@ -889,19 +889,38 @@ RouteStatusTextBlock.Text="Arşiv hattı güncellendi; giriş alanları temizlen
 
     internal void RouteServiceChanges_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: RouteDraft route } || IsArchiveEditing || _editingRoute is not null)
+        if (sender is not Button { Tag: RouteDraft route } action || IsArchiveEditing || _editingRoute is not null)
             return;
         var index = _routes.IndexOf(route);
         var contract = FindContract(route.TenderNumber, route.ContractNumber, route.ProgramType);
         if (index < 0 || contract is null) return;
 
-        var dialog = new RouteServiceChangesWindow(ToRouteData(route), contract) { Owner = View };
+        var routeData = ToRouteData(route);
+        var identity = OehsIdentityService.NormalizeIdentity(route.ContractorTaxOrIdentityNumber);
+        var candidates = _routes.Select((item, position) => (Item: item, Position: position))
+            .Where(candidate => candidate.Position == index || (identity.Length > 0 &&
+                candidate.Item.ProgramType == route.ProgramType && IsRouteForContract(candidate.Item, contract) &&
+                OehsIdentityService.NormalizeIdentity(candidate.Item.ContractorTaxOrIdentityNumber) == identity))
+            .OrderBy(candidate => candidate.Item.RouteNumber, PanelNameComparer)
+            .ToDictionary(candidate => ToRouteData(candidate.Item), candidate => candidate.Position);
+        var extension = action.CommandParameter as string == "Extension";
+        var dialog = new RouteServiceChangesWindow(routeData, contract, extension, candidates.Keys.ToArray()) { Owner = View };
         if (dialog.ShowDialog() != true) return;
 
-        _routes[index] = route with { ServiceChanges = dialog.Result };
+        var changes = dialog.BatchResult ??
+            new Dictionary<RouteData, IReadOnlyList<RouteServiceChange>> { [routeData] = dialog.Result };
+        var updates = changes.Select(change =>
+        {
+            var position = candidates[change.Key];
+            return (Position: position, Original: _routes[position], Changes: change.Value);
+        }).ToArray();
+        foreach (var update in updates)
+            _routes[update.Position] = update.Original with { ServiceChanges = update.Changes };
+
         if (!SavePersistedData())
         {
-            _routes[index] = route;
+            foreach (var update in updates)
+                _routes[update.Position] = update.Original;
             RefreshViewsAfterPersistenceRollback();
             return;
         }
@@ -909,7 +928,8 @@ RouteStatusTextBlock.Text="Arşiv hattı güncellendi; giriş alanları temizlen
         _notifications.Publish(WorkspaceChange.RouteCommitted);
         RefreshRoutePanelList();
         UpdateProgressContractorAndRoutes(ProgressTenderListBox.SelectedItem as ContractDraftData);
-        RouteStatusTextBlock.Text = $"Hat {route.RouteNumber}: iş artışı ve süre uzatımı kayıtları kaydedildi.";
+        var title = extension ? "Süre uzatımı" : "Artış";
+        RouteStatusTextBlock.Text = $"{title} kayıtları {updates.Length} hat için kaydedildi.";
     }
 
     private void FillIncrease(RouteIncrease? increase)
@@ -917,6 +937,7 @@ RouteStatusTextBlock.Text="Arşiv hattı güncellendi; giriş alanları temizlen
         _view.RouteIncreaseCheckBox.IsChecked = increase is not null;
         _view.IncreaseApprovalDatePicker.SelectedDate = increase?.ApprovalDate.ToDateTime(TimeOnly.MinValue);
         _view.IncreaseApprovalNumberTextBox.Text = increase?.ApprovalNumber ?? string.Empty;
+        _view.IncreaseApprovalAuthorityTextBox.Text = increase?.ApprovalAuthority ?? string.Empty;
         _view.IncreaseDailyPriceTextBox.Text = increase is null ? "" : TurkishMoneyInput.Format(increase.DailyPrice);
         _view.IncreaseAnnualTextBox.Text = increase is null ? "" : TurkishMoneyInput.Format(increase.AnnualIncrease);
         _view.IncreaseEffectiveDatePicker.SelectedDate = increase?.EffectiveDate.ToDateTime(TimeOnly.MinValue);
@@ -938,7 +959,9 @@ RouteStatusTextBlock.Text="Arşiv hattı güncellendi; giriş alanları temizlen
 
         var effectiveDate = DateOnly.FromDateTime(effective);
         if (effectiveDate < contract.StartDate || effectiveDate > contract.EffectiveEndDate) return false;
-        increase = new RouteIncrease(DateOnly.FromDateTime(approval), number, price, annual, effectiveDate);
+        var authority = _view.IncreaseApprovalAuthorityTextBox.Text.Trim();
+        increase = new RouteIncrease(DateOnly.FromDateTime(approval), number, price, annual, effectiveDate,
+            authority.Length == 0 ? null : authority);
         return true;
     }
 }

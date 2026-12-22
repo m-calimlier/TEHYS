@@ -11,7 +11,7 @@ internal sealed class AdditionalDeductionsWindow : Window
 
     public AdditionalDeductionsWindow(string routeName, ProgressPaymentInput input, ProgressPaymentCalculationConstants constants)
     {
-        Title = "Ek kesintiler";
+        Title = "Hat kesintileri";
         Width = 560;
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -27,9 +27,19 @@ internal sealed class AdditionalDeductionsWindow : Window
         });
 
         var extra = input.AdditionalDeductions ?? new();
+        var taxInfo = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var taxStatus = new TextBlock
+        {
+            Text = extra.IncomeTaxRate == 0m ? "Oran girişi kapalı" : $"Kayıtlı oran %{TurkishMoneyInput.Format(extra.IncomeTaxRate * 100m)}",
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+        DockPanel.SetDock(taxStatus, Dock.Right);
+        taxInfo.Children.Add(taxStatus);
+        taxInfo.Children.Add(TransportIncomeTaxNotice.CreateButton(this, $"{TransportIncomeTaxNotice.Label} (GVK m. 42)"));
+        panel.Children.Add(taxInfo);
         var fields = new (string Label, decimal? Value)[]
         {
-            ("Gelir / kurumlar vergisi (%)", extra.IncomeTaxRate * 100m),
             ("İdare makinesi kiraları (TL)", extra.AdministrationRent),
             ("Gecikme cezası (TL)", extra.DelayPenalty),
             ("Avans mahsubu (TL)", extra.AdvanceRecovery),
@@ -66,7 +76,7 @@ internal sealed class AdditionalDeductionsWindow : Window
             {
                 var text = editors[i].Text;
                 if (string.IsNullOrWhiteSpace(text)) continue;
-                var valid = i is 0 or 6
+                var valid = i == editors.Count - 1
                     ? TurkishMoneyInput.TryParseCalculationAmount(text, out values[i])
                     : TurkishMoneyInput.TryParseCents(text, out values[i]);
                 if (!valid || values[i] < 0m)
@@ -75,8 +85,8 @@ internal sealed class AdditionalDeductionsWindow : Window
                     return;
                 }
             }
-            decimal? share = string.IsNullOrWhiteSpace(editors[6].Text) ? null : values[6] / 10m;
-            candidate = new(values[0] / 100m, values[1], values[2], values[3], values[4], values[5], share);
+            decimal? share = string.IsNullOrWhiteSpace(editors[^1].Text) ? null : values[^1] / 10m;
+            candidate = new(extra.IncomeTaxRate, values[0], values[1], values[2], values[3], values[4], share);
             try
             {
                 var calculation = ProgressPaymentCalculator.Calculate(input with { AdditionalDeductions = candidate }, constants);
@@ -95,7 +105,7 @@ internal sealed class AdditionalDeductionsWindow : Window
             editor.TextChanged += (_, _) => Refresh();
         apply.Click += (_, _) =>
         {
-            Result = candidate == new AdditionalDeductions() ? null : candidate;
+            Result = candidate == extra ? input.AdditionalDeductions : candidate == new AdditionalDeductions() ? null : candidate;
             DialogResult = true;
         };
         Refresh();
